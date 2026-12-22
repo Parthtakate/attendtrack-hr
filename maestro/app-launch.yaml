@@ -1,0 +1,6 @@
+﻿appId: com.example.attendtrack
+---
+- launchApp
+- waitForAnimationToEnd
+- assertNotVisible:
+    text: ".*Unfortunately.*"

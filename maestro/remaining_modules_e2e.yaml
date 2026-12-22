@@ -1,0 +1,63 @@
+appId: com.example.attendtrack
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Phone Number"
+    timeout: 10000
+- tapOn: "Phone Number"
+- inputText: "+919876543299"
+- tapOn: "Password"
+- inputText: "${MAESTRO_E2E_PW}"
+- tapOn: "Sign In"
+- extendedWaitUntil:
+    visible: "AttendTrack (EMPLOYEE)"
+    timeout: 15000
+
+# 1. Attendance History
+- tapOn: "Attendance History"
+- extendedWaitUntil:
+    notVisible: "AttendTrack (EMPLOYEE)"
+    timeout: 10000
+- back
+
+# 2. Location Tracking Status
+- tapOn: "Location Tracking Status"
+- extendedWaitUntil:
+    notVisible: "AttendTrack (EMPLOYEE)"
+    timeout: 10000
+- back
+
+# 3. Location Timeline
+- tapOn: "Location Timeline"
+- extendedWaitUntil:
+    notVisible: "AttendTrack (EMPLOYEE)"
+    timeout: 10000
+- back
+
+# 4. My Payslips
+- tapOn: "My Payslips"
+- extendedWaitUntil:
+    notVisible: "AttendTrack (EMPLOYEE)"
+    timeout: 10000
+- back
+
+# 5. My Shifts
+- scrollUntilVisible:
+    element: "My Shifts"
+    direction: DOWN
+- tapOn: "My Shifts"
+- extendedWaitUntil:
+    notVisible: "AttendTrack (EMPLOYEE)"
+    timeout: 10000
+- back
+
+# 6. Field Visits
+- scrollUntilVisible:
+    element: "Field Visits"
+    direction: DOWN
+- tapOn: "Field Visits"
+- extendedWaitUntil:
+    notVisible: "AttendTrack (EMPLOYEE)"
+    timeout: 10000
+- back

@@ -1,0 +1,47 @@
+appId: com.example.attendtrack
+---
+- launchApp:
+    stopApp: false
+- runFlow:
+    when:
+      notVisible: "HR Operations"
+    commands:
+      - back
+- extendedWaitUntil:
+    visible: "HR Operations"
+    timeout: 10000
+
+# 1. Holidays & Working Days
+- tapOn: ".*Holidays & Working Days.*"
+- extendedWaitUntil:
+    visible: "Holiday & Working Days"
+    timeout: 10000
+- back
+
+# 2. HR Employee List
+- tapOn: "HR Employee List"
+- extendedWaitUntil:
+    notVisible: "HR Operations"
+    timeout: 10000
+- back
+
+# 3. HR Daily Summary
+- tapOn: "HR Daily Summary"
+- extendedWaitUntil:
+    notVisible: "HR Operations"
+    timeout: 10000
+- back
+
+# 4. HR Attendance Overview
+- tapOn: "HR Attendance Overview"
+- extendedWaitUntil:
+    notVisible: "HR Operations"
+    timeout: 10000
+- back
+
+# 5. Payroll Management (read-only)
+- tapOn: "Payroll Management"
+- extendedWaitUntil:
+    visible: "Payroll Management"
+    timeout: 10000
+- back

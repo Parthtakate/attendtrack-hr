@@ -1,0 +1,156 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HR Payslip Preview — AttendTrack HR</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#2563EB',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EFF6FF',
+        'on-primary-container': '#1E3A8A',
+        'deep-navy': '#101828',
+        'on-deep-navy': '#FFFFFF',
+        'surface': '#F8FAFC',
+        'on-surface': '#101828',
+        'surface-container': '#FFFFFF',
+        'on-surface-container': '#101828',
+        'surface-container-low': '#F1F5F9',
+        'on-surface-variant': '#475569',
+        'neutral-gray': '#64748B',
+        'outline': '#E5E7EB',
+        'outline-variant': '#CBD5E1',
+        'success': '#16A34A',
+        'on-success': '#272727',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#F59E0B',
+        'on-warning': '#101828',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEE2E2',
+        'on-error-container': '#7F1D1D',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '48px',
+        'page-x': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased min-h-[884px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+  <div class="max-w-md mx-auto min-h-[884px] bg-surface flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <header class="px-page-x py-sm flex items-center justify-between bg-surface-container border-b border-outline sticky top-0 z-20">
+      <div class="flex items-center gap-sm">
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Back" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-container text-on-surface border border-outline">
+          <span class="material-symbols-outlined text-[20px]">arrow_back</span>
+        </button>
+        <h1 class="font-title text-title-md text-on-surface">Payslip Preview</h1>
+      </div>
+      <span class="px-sm py-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">Draft</span>
+    </header>
+
+    <main class="flex-1 p-page-x flex flex-col gap-md">
+      <!-- Document Sheet Preview -->
+      <article class="rounded-lg bg-surface-container border border-outline p-lg shadow-sm flex flex-col gap-md">
+        <div class="flex items-center justify-between pb-sm border-b border-outline">
+          <div>
+            <p class="font-title text-title-md text-on-surface">AttendTrack HR</p>
+            <p class="font-body text-body-sm text-on-surface-variant">Salary Slip • Dec 2026</p>
+          </div>
+          <span class="font-mono text-mono-sm text-primary">EMP-1042</span>
+        </div>
+
+        <div class="flex flex-col gap-xs text-body-sm">
+          <div class="flex justify-between"><span class="text-on-surface-variant">Employee</span><span class="font-label">Rahul Sharma</span></div>
+          <div class="flex justify-between"><span class="text-on-surface-variant">Department</span><span class="font-label">Field Operations</span></div>
+          <div class="flex justify-between"><span class="text-on-surface-variant">Paid / Working Days</span><span class="font-label tabular-nums">25 / 26</span></div>
+        </div>
+
+        <div class="pt-sm border-t border-outline flex flex-col gap-xs text-body-sm">
+          <div class="flex justify-between"><span class="text-on-surface-variant">Base Salary</span><span class="font-label tabular-nums">₹28,450</span></div>
+          <div class="flex justify-between"><span class="text-on-surface-variant">Deductions</span><span class="font-label text-error tabular-nums">-₹1,094</span></div>
+        </div>
+
+        <div class="pt-sm border-t border-outline flex justify-between items-center">
+          <span class="font-title text-title-md">Net Payable</span>
+          <span class="font-headline text-headline-md text-primary tabular-nums">₹27,356</span>
+        </div>
+      </article>
+
+      <button type="button" class="w-full min-h-[48px] rounded bg-primary text-on-primary font-label text-label-lg flex items-center justify-center gap-sm">
+        <span class="material-symbols-outlined text-[20px]">download</span>
+        <span>Download Draft PDF</span>
+      </button>
+    </main>
+
+  </div>
+
+
+</body></html>

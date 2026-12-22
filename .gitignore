@@ -1,0 +1,27 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+key.properties
+mobile/android/key.properties
+mobile/android/app/upload-keystore.jks
+
+# Dependencies & build outputs
+node_modules/
+dist/
+build/
+.local-storage/
+mobile/build/
+mobile/.dart_tool/
+
+# Backups & database dumps
+backups/
+*.sql
+*.dump
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db

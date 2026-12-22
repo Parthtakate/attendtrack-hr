@@ -1,0 +1,211 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login — AttendTrack HR</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#2563EB',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EFF6FF',
+        'on-primary-container': '#1E3A8A',
+        'deep-navy': '#101828',
+        'on-deep-navy': '#FFFFFF',
+        'surface': '#F8FAFC',
+        'on-surface': '#101828',
+        'surface-container': '#FFFFFF',
+        'on-surface-container': '#101828',
+        'surface-container-low': '#F1F5F9',
+        'on-surface-variant': '#475569',
+        'neutral-gray': '#64748B',
+        'outline': '#E5E7EB',
+        'outline-variant': '#CBD5E1',
+        'success': '#16A34A',
+        'on-success': '#272727',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#F59E0B',
+        'on-warning': '#101828',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEE2E2',
+        'on-error-container': '#7F1D1D',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '48px',
+        'page-x': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased min-h-[884px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+  <div class="max-w-md mx-auto min-h-[884px] bg-surface flex flex-col justify-between p-lg" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Brand & Welcome -->
+    <header class="pt-xl flex flex-col gap-md">
+      <div class="flex items-center gap-sm">
+        <div class="w-11 h-11 rounded-md bg-deep-navy text-on-deep-navy flex items-center justify-center shadow-sm">
+          <span class="material-symbols-outlined text-[24px]" aria-hidden="true">fact_check</span>
+        </div>
+        <div>
+          <span class="font-headline text-headline-md text-on-surface block" data-design-text-token="headline-md">AttendTrack HR</span>
+          <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Vanguard Field Operations</span>
+        </div>
+      </div>
+
+      <div class="pt-sm">
+        <h1 class="font-headline text-headline-lg text-on-surface" data-design-text-token="headline-lg">Sign in to your account</h1>
+        <p class="font-body text-body-md text-on-surface-variant mt-xs" data-design-text-token="body-md">Use your company-registered mobile number and password.</p>
+      </div>
+    </header>
+
+    <!-- Login Card -->
+    <main class="my-auto py-lg flex flex-col gap-md">
+      <!-- Validation Error Banner (hidden by default, toggleable) -->
+      <div id="login-error" hidden role="alert" class="rounded-md bg-error-container border border-error p-md flex items-start gap-sm">
+        <span class="material-symbols-outlined text-[20px] text-on-error-container shrink-0" aria-hidden="true">error</span>
+        <div>
+          <p class="font-label text-label-md text-on-error-container" data-design-text-token="label-md">Invalid phone number or password</p>
+          <p class="font-body text-body-sm text-on-error-container" data-design-text-token="body-sm">Check your credentials or contact HR if your account is locked.</p>
+        </div>
+      </div>
+
+      <form onsubmit="handleLogin(event)" class="rounded-lg bg-surface-container border border-outline p-md shadow-sm flex flex-col gap-md">
+        <!-- Phone Number -->
+        <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-xs">
+          <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Phone number</span>
+          <div class="relative flex items-center">
+            <span class="material-symbols-outlined text-[20px] text-neutral-gray absolute left-md pointer-events-none" aria-hidden="true">call</span>
+            <input id="phone-input" type="tel" value="+91 98765 43210" placeholder="+91 98765 43210" inputmode="tel" class="w-full min-h-[48px] pl-xl pr-md py-sm rounded bg-surface-container border border-outline font-body text-body-md text-on-surface placeholder:text-neutral-gray focus:border-primary focus:ring-2 focus:ring-primary-container focus:outline-none">
+          </div>
+        </label>
+
+        <!-- Password -->
+        <div data-component-id="input-field-password" data-component-type="input-field" data-component-variant="password" class="flex flex-col gap-xs">
+          <div class="flex items-center justify-between">
+            <label for="password-input" class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Password</label>
+            <a href="#forgot" class="font-label text-label-sm text-primary hover:underline" data-design-text-token="label-sm">Forgot password?</a>
+          </div>
+          <div class="relative flex items-center">
+            <span class="material-symbols-outlined text-[20px] text-neutral-gray absolute left-md pointer-events-none" aria-hidden="true">lock</span>
+            <input id="password-input" type="password" value="••••••••••" placeholder="Enter your password" autocomplete="current-password" class="w-full min-h-[48px] pl-xl pr-xl py-sm rounded bg-surface-container border border-outline font-body text-body-md text-on-surface placeholder:text-neutral-gray focus:border-primary focus:ring-2 focus:ring-primary-container focus:outline-none">
+            <button type="button" onclick="togglePassword()" aria-label="Toggle password visibility" class="absolute right-sm p-xs text-neutral-gray hover:text-on-surface">
+              <span id="eye-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">visibility</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Remember Device -->
+        <label class="flex items-center gap-sm cursor-pointer select-none">
+          <input type="checkbox" checked class="w-4 h-4 rounded-sm border-outline text-primary focus:ring-primary">
+          <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Remember this Android device</span>
+        </label>
+
+        <!-- Login Button -->
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="w-full inline-flex items-center justify-center gap-sm min-h-[52px] px-lg py-sm rounded bg-primary text-on-primary shadow-sm transition-colors duration-state-change hover:bg-on-primary-container">
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Sign In</span>
+        </button>
+
+        <button type="button" onclick="toggleError()" class="font-label text-label-sm text-on-surface-variant hover:text-on-surface text-center pt-xs">
+          Preview validation error state
+        </button>
+      </form>
+    </main>
+
+    <!-- Footer Note (No Public Registration) -->
+    <footer class="text-center pb-sm flex flex-col gap-xs">
+      <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Accounts are provisioned by your company Admin.</p>
+      <span class="font-mono text-mono-sm text-neutral-gray" data-design-text-token="mono-sm">AttendTrack HR v2.4.0</span>
+    </footer>
+
+  </div>
+  <script>
+    function togglePassword() {
+      const inp = document.getElementById('password-input');
+      const icon = document.getElementById('eye-icon');
+      if (inp.type === 'password') {
+        inp.type = 'text';
+        icon.textContent = 'visibility_off';
+      } else {
+        inp.type = 'password';
+        icon.textContent = 'visibility';
+      }
+    }
+    function toggleError() {
+      const err = document.getElementById('login-error');
+      err.hidden = !err.hidden;
+    }
+    function handleLogin(e) {
+      e.preventDefault();
+      toggleError();
+    }
+  </script>
+
+
+</body></html>

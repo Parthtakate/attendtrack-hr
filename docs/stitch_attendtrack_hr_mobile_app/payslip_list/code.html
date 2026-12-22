@@ -1,0 +1,163 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Payslip List — AttendTrack HR</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#2563EB',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EFF6FF',
+        'on-primary-container': '#1E3A8A',
+        'deep-navy': '#101828',
+        'on-deep-navy': '#FFFFFF',
+        'surface': '#F8FAFC',
+        'on-surface': '#101828',
+        'surface-container': '#FFFFFF',
+        'on-surface-container': '#101828',
+        'surface-container-low': '#F1F5F9',
+        'on-surface-variant': '#475569',
+        'neutral-gray': '#64748B',
+        'outline': '#E5E7EB',
+        'outline-variant': '#CBD5E1',
+        'success': '#16A34A',
+        'on-success': '#272727',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#F59E0B',
+        'on-warning': '#101828',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEE2E2',
+        'on-error-container': '#7F1D1D',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '48px',
+        'page-x': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased min-h-[884px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+  <div class="max-w-md mx-auto min-h-[884px] bg-surface flex flex-col relative pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <header class="px-page-x py-md bg-surface border-b border-outline sticky top-0 z-20 flex items-center justify-between">
+      <h1 class="font-headline text-headline-md text-on-surface">Payslips</h1>
+      <span class="font-label text-label-md text-on-surface-variant">2026</span>
+    </header>
+
+    <main class="flex-1 p-page-x flex flex-col gap-sm">
+      <article class="rounded-md bg-surface-container border border-outline p-md flex items-center justify-between gap-sm">
+        <div>
+          <p class="font-title text-title-md text-on-surface">November 2026</p>
+          <p class="font-body text-body-sm text-on-surface-variant tabular-nums">Net Payable: ₹28,450 • 26/26 days</p>
+        </div>
+        <button type="button" class="inline-flex items-center gap-xs px-sm py-xs rounded bg-primary-container text-on-primary-container font-label text-label-md">
+          <span class="material-symbols-outlined text-[18px]">visibility</span>
+          <span>View</span>
+        </button>
+      </article>
+
+      <article class="rounded-md bg-surface-container border border-outline p-md flex items-center justify-between gap-sm">
+        <div>
+          <p class="font-title text-title-md text-on-surface">October 2026</p>
+          <p class="font-body text-body-sm text-on-surface-variant tabular-nums">Net Payable: ₹27,360 • 25/26 days</p>
+        </div>
+        <button type="button" class="inline-flex items-center gap-xs px-sm py-xs rounded bg-primary-container text-on-primary-container font-label text-label-md">
+          <span class="material-symbols-outlined text-[18px]">visibility</span>
+          <span>View</span>
+        </button>
+      </article>
+
+      <article class="rounded-md bg-surface-container border border-outline p-md flex items-center justify-between gap-sm">
+        <div>
+          <p class="font-title text-title-md text-on-surface">September 2026</p>
+          <p class="font-body text-body-sm text-on-surface-variant tabular-nums">Net Payable: ₹28,450 • 26/26 days</p>
+        </div>
+        <button type="button" class="inline-flex items-center gap-xs px-sm py-xs rounded bg-primary-container text-on-primary-container font-label text-label-md">
+          <span class="material-symbols-outlined text-[18px]">visibility</span>
+          <span>View</span>
+        </button>
+      </article>
+    </main>
+
+    <!-- Employee Bottom Navigation -->
+    <nav aria-label="Employee navigation" class="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-surface-container border-t border-outline px-sm py-sm z-30">
+      <ul class="grid grid-cols-5 items-center">
+        <li><a href="#home" class="flex flex-col items-center justify-center gap-xs py-xs text-on-surface-variant"><span class="material-symbols-outlined text-[22px]">home</span><span class="font-label text-label-sm">Home</span></a></li>
+        <li><a href="#history" class="flex flex-col items-center justify-center gap-xs py-xs text-on-surface-variant"><span class="material-symbols-outlined text-[22px]">calendar_month</span><span class="font-label text-label-sm">History</span></a></li>
+        <li><a href="#leave" class="flex flex-col items-center justify-center gap-xs py-xs text-on-surface-variant"><span class="material-symbols-outlined text-[22px]">event_busy</span><span class="font-label text-label-sm">Leave</span></a></li>
+        <li><a href="#payslips" aria-current="page" class="flex flex-col items-center justify-center gap-xs py-xs text-primary"><span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;">receipt_long</span><span class="font-label text-label-sm">Payslips</span></a></li>
+        <li><a href="#profile" class="flex flex-col items-center justify-center gap-xs py-xs text-on-surface-variant"><span class="material-symbols-outlined text-[22px]">person</span><span class="font-label text-label-sm">Profile</span></a></li>
+      </ul>
+    </nav>
+
+  </div>
+
+
+</body></html>

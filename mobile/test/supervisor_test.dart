@@ -1,0 +1,77 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:attendtrack/core/network/dio_client.dart';
+import 'package:attendtrack/features/hr/employees_repository.dart';
+import 'package:attendtrack/features/supervisor/supervisor_my_team_screen.dart';
+
+class _FakeEmployeesRepository extends EmployeesRepository {
+  _FakeEmployeesRepository() : super(Dio());
+
+  @override
+  Future<List<Map<String, dynamic>>> listEmployees({
+    String? search,
+    String? department,
+    bool? isActive,
+    int page = 1,
+  }) async {
+    return [
+      {
+        'id': 'emp-1',
+        'employeeCode': 'EMP-001',
+        'name': 'Ravi Kumar',
+        'department': 'Field',
+        'isActive': true,
+      },
+    ];
+  }
+}
+
+Dio _createMockSummaryDio() {
+  final dio = Dio();
+  dio.interceptors.add(
+    InterceptorsWrapper(
+      onRequest: (options, handler) {
+        handler.resolve(
+          Response<Map<String, dynamic>>(
+            requestOptions: options,
+            statusCode: 200,
+            data: {
+              'data': {
+                'totalAssignedEmployees': 1,
+                'presentToday': 1,
+                'halfDayToday': 0,
+                'absentToday': 0,
+                'onLeaveToday': 0,
+                'notCheckedIn': 0,
+                'checkedOut': 0,
+                'pendingFieldVisits': 0,
+              },
+            },
+          ),
+        );
+      },
+    ),
+  );
+  return dio;
+}
+
+void main() {
+  testWidgets('SupervisorMyTeamScreen renders assigned team', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          employeesRepositoryProvider
+              .overrideWithValue(_FakeEmployeesRepository()),
+          dioClientProvider.overrideWithValue(_createMockSummaryDio()),
+        ],
+        child: const MaterialApp(home: SupervisorMyTeamScreen()),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('My Team'), findsOneWidget);
+    expect(find.text('Ravi Kumar'), findsOneWidget);
+  });
+}

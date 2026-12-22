@@ -1,0 +1,16 @@
+﻿appId: com.example.attendtrack
+---
+- launchApp:
+    stopApp: true
+- waitForAnimationToEnd
+- tapOn:
+    point: "50%,48%"
+- inputText: ${MAESTRO_PHONE}
+- tapOn:
+    point: "50%,55%"
+- inputText: ${MAESTRO_PASSWORD}
+- tapOn:
+    text: "Sign In"
+- extendedWaitUntil:
+    visible: "Leave Management"
+    timeout: 30000

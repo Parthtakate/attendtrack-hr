@@ -1,0 +1,329 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Selfie Attendance — AttendTrack HR</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#2563EB',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EFF6FF',
+        'on-primary-container': '#1E3A8A',
+        'deep-navy': '#101828',
+        'on-deep-navy': '#FFFFFF',
+        'surface': '#F8FAFC',
+        'on-surface': '#101828',
+        'surface-container': '#FFFFFF',
+        'on-surface-container': '#101828',
+        'surface-container-low': '#F1F5F9',
+        'on-surface-variant': '#475569',
+        'neutral-gray': '#64748B',
+        'outline': '#E5E7EB',
+        'outline-variant': '#CBD5E1',
+        'success': '#16A34A',
+        'on-success': '#272727',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#F59E0B',
+        'on-warning': '#101828',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEE2E2',
+        'on-error-container': '#7F1D1D',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '48px',
+        'page-x': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased min-h-[884px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+  <div class="max-w-md mx-auto min-h-[884px] bg-surface flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Contextual Task Flow Header -->
+    <header class="px-page-x py-sm flex items-center justify-between gap-sm bg-surface-container border-b border-outline sticky top-0 z-20">
+      <div class="flex items-center gap-sm">
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Back to Dashboard" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-container text-on-surface border border-outline hover:bg-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+        </button>
+        <div>
+          <h1 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Selfie Check-In</h1>
+          <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Front Camera Only</p>
+        </div>
+      </div>
+
+      <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-success-container text-on-success-container">
+        <span class="material-symbols-outlined text-[14px]" aria-hidden="true">my_location</span>
+        <span class="font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">±6m</span>
+      </span>
+    </header>
+
+    <!-- State Switcher Strip (Inspect All Required States) -->
+    <div class="px-page-x py-sm bg-surface-container-low border-b border-outline overflow-x-auto">
+      <div class="flex items-center gap-xs w-max" role="tablist" aria-label="Camera and GPS states">
+        <button type="button" data-state-btn="live" onclick="setCameraState(&#39;live&#39;)" class="px-sm py-xs rounded-full bg-primary text-on-primary font-label text-label-sm">Live Camera</button>
+        <button type="button" data-state-btn="captured" onclick="setCameraState(&#39;captured&#39;)" class="px-sm py-xs rounded-full bg-surface-container text-on-surface-variant border border-outline font-label text-label-sm">Captured</button>
+        <button type="button" data-state-btn="uploading" onclick="setCameraState(&#39;uploading&#39;)" class="px-sm py-xs rounded-full bg-surface-container text-on-surface-variant border border-outline font-label text-label-sm">Uploading</button>
+        <button type="button" data-state-btn="success" onclick="setCameraState(&#39;success&#39;)" class="px-sm py-xs rounded-full bg-surface-container text-on-surface-variant border border-outline font-label text-label-sm">Success</button>
+        <button type="button" data-state-btn="camera-denied" onclick="setCameraState(&#39;camera-denied&#39;)" class="px-sm py-xs rounded-full bg-surface-container text-on-surface-variant border border-outline font-label text-label-sm">Camera Denied</button>
+        <button type="button" data-state-btn="gps-denied" onclick="setCameraState(&#39;gps-denied&#39;)" class="px-sm py-xs rounded-full bg-surface-container text-on-surface-variant border border-outline font-label text-label-sm">GPS Denied</button>
+        <button type="button" data-state-btn="poor-gps" onclick="setCameraState(&#39;poor-gps&#39;)" class="px-sm py-xs rounded-full bg-surface-container text-on-surface-variant border border-outline font-label text-label-sm">Poor GPS</button>
+        <button type="button" data-state-btn="failed" onclick="setCameraState(&#39;failed&#39;)" class="px-sm py-xs rounded-full bg-surface-container text-on-surface-variant border border-outline font-label text-label-sm">Failed</button>
+      </div>
+    </div>
+
+    <!-- STATE 1: LIVE CAMERA PREVIEW -->
+    <main id="state-live" class="flex-1 p-page-x flex flex-col gap-md justify-between">
+      <div class="relative rounded-lg overflow-hidden bg-deep-navy border border-outline aspect-[3/4] flex items-center justify-center">
+        <img src="images/image_1.png" alt="Front camera preview of Rahul" class="w-full h-full object-cover">
+
+        <!-- Circular Capture Guidance Frame -->
+        <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none p-lg">
+          <div class="w-56 h-72 rounded-full border-2 border-on-primary shadow-sm"></div>
+        </div>
+
+        <!-- Top Overlay Instruction -->
+        <div class="absolute top-md left-md right-md flex justify-center">
+          <span class="px-md py-xs rounded-full bg-deep-navy text-on-deep-navy font-label text-label-sm" data-design-text-token="label-sm">
+            Center your face inside the frame
+          </span>
+        </div>
+      </div>
+
+      <!-- GPS Location & Accuracy Info -->
+      <div class="rounded-md bg-surface-container border border-outline p-md flex items-center justify-between gap-sm">
+        <div class="flex items-center gap-sm min-w-0">
+          <span class="w-9 h-9 rounded-sm bg-primary-container text-primary flex items-center justify-center shrink-0" aria-hidden="true">
+            <span class="material-symbols-outlined text-[20px]">location_on</span>
+          </span>
+          <div class="min-w-0">
+            <p class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Sector 62, Noida</p>
+            <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">28.6279° N, 77.3649° E</p>
+          </div>
+        </div>
+        <span class="px-sm py-xs rounded-full bg-success-container text-on-success-container font-mono text-mono-sm tabular-nums shrink-0" data-design-text-token="mono-sm">±6m High</span>
+      </div>
+
+      <!-- Capture Action -->
+      <div class="pb-md">
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" onclick="setCameraState(&#39;captured&#39;)" class="w-full inline-flex items-center justify-center gap-sm min-h-[52px] px-lg py-sm rounded bg-primary text-on-primary shadow-sm transition-colors duration-state-change hover:bg-on-primary-container">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">photo_camera</span>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Capture Selfie</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- STATE 2: CAPTURED (RETAKE OR CONFIRM) -->
+    <main id="state-captured" hidden class="flex-1 p-page-x flex flex-col gap-md justify-between">
+      <div class="relative rounded-lg overflow-hidden bg-deep-navy border border-outline aspect-[3/4]">
+        <img src="images/image_1.png" alt="Captured check-in selfie" class="w-full h-full object-cover">
+        <div class="absolute top-md left-md">
+          <span class="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm" data-design-text-token="label-sm">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check_circle</span>
+            Photo Ready
+          </span>
+        </div>
+      </div>
+
+      <div class="rounded-md bg-surface-container border border-outline p-md flex items-center justify-between gap-sm">
+        <div>
+          <p class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Sector 62, Noida</p>
+          <p class="font-body text-body-sm text-on-surface-variant tabular-nums" data-design-text-token="body-sm">Captured at 09:12 AM • GPS ±6m</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-sm pb-md">
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" onclick="setCameraState(&#39;live&#39;)" class="inline-flex items-center justify-center gap-xs min-h-[52px] px-md py-sm rounded bg-primary-container text-on-primary-container border border-outline">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">refresh</span>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Retake</span>
+        </button>
+
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="setCameraState(&#39;uploading&#39;)" class="inline-flex items-center justify-center gap-xs min-h-[52px] px-md py-sm rounded bg-primary text-on-primary shadow-sm">
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Confirm Attendance</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- STATE 3: UPLOADING SELFIE -->
+    <main id="state-uploading" hidden class="flex-1 p-page-x flex flex-col items-center justify-center gap-md text-center">
+      <div class="w-16 h-16 rounded-full bg-primary-container text-primary flex items-center justify-center">
+        <span class="material-symbols-outlined text-[32px]" aria-hidden="true">cloud_upload</span>
+      </div>
+      <div class="flex flex-col gap-xs max-w-xs">
+        <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Uploading Attendance...</h2>
+        <p class="font-body text-body-md text-on-surface-variant text-pretty" data-design-text-token="body-md">Securing your check-in selfie and GPS coordinates. Please keep the app open.</p>
+      </div>
+      <div class="w-full max-w-xs h-2 rounded-full bg-surface-container-low overflow-hidden border border-outline">
+        <div class="w-2/3 h-full bg-primary rounded-full"></div>
+      </div>
+    </main>
+
+    <!-- STATE 4: SUCCESSFUL ATTENDANCE -->
+    <main id="state-success" hidden class="flex-1 p-page-x flex flex-col items-center justify-center gap-lg text-center">
+      <div class="w-16 h-16 rounded-full bg-success-container text-on-success-container flex items-center justify-center">
+        <span class="material-symbols-outlined text-[36px]" aria-hidden="true">check_circle</span>
+      </div>
+      <div class="flex flex-col gap-xs max-w-xs">
+        <h2 class="font-headline text-headline-lg text-on-surface" data-design-text-token="headline-lg">Checked In Successfully</h2>
+        <p class="font-body text-body-md text-on-surface-variant tabular-nums" data-design-text-token="body-md">Sat, 19 Dec 2026 at 09:12 AM</p>
+      </div>
+      <div class="w-full rounded-md bg-surface-container border border-outline p-md text-left flex flex-col gap-sm">
+        <div class="flex items-center justify-between">
+          <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Location</span>
+          <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Sector 62, Noida</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">GPS Accuracy</span>
+          <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">±6m</span>
+        </div>
+      </div>
+      <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="setCameraState(&#39;live&#39;)" class="w-full min-h-[48px] px-lg py-sm rounded bg-primary text-on-primary">
+        <span class="font-label text-label-lg" data-design-text-token="label-lg">Back to Dashboard</span>
+      </button>
+    </main>
+
+    <!-- STATE 5: CAMERA PERMISSION DENIED -->
+    <main id="state-camera-denied" hidden class="flex-1 p-page-x flex flex-col items-center justify-center gap-lg text-center">
+      <div class="w-16 h-16 rounded-full bg-error-container text-on-error-container flex items-center justify-center">
+        <span class="material-symbols-outlined text-[32px]" aria-hidden="true">no_photography</span>
+      </div>
+      <div class="flex flex-col gap-xs max-w-xs">
+        <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Camera Access Required</h2>
+        <p class="font-body text-body-md text-on-surface-variant text-pretty" data-design-text-token="body-md">AttendTrack HR requires front-camera access to verify your check-in selfie. Gallery uploads are disabled.</p>
+      </div>
+      <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full min-h-[48px] px-lg py-sm rounded bg-primary text-on-primary">
+        <span class="font-label text-label-lg" data-design-text-token="label-lg">Open App Settings</span>
+      </button>
+    </main>
+
+    <!-- STATE 6: LOCATION PERMISSION DENIED -->
+    <main id="state-gps-denied" hidden class="flex-1 p-page-x flex flex-col items-center justify-center gap-lg text-center">
+      <div class="w-16 h-16 rounded-full bg-error-container text-on-error-container flex items-center justify-center">
+        <span class="material-symbols-outlined text-[32px]" aria-hidden="true">location_off</span>
+      </div>
+      <div class="flex flex-col gap-xs max-w-xs">
+        <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Location Permission Denied</h2>
+        <p class="font-body text-body-md text-on-surface-variant text-pretty" data-design-text-token="body-md">Enable Precise Location in Android Settings to record your field check-in coordinates.</p>
+      </div>
+      <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full min-h-[48px] px-lg py-sm rounded bg-primary text-on-primary">
+        <span class="font-label text-label-lg" data-design-text-token="label-lg">Enable Location Access</span>
+      </button>
+    </main>
+
+    <!-- STATE 7: POOR GPS ACCURACY -->
+    <main id="state-poor-gps" hidden class="flex-1 p-page-x flex flex-col items-center justify-center gap-lg text-center">
+      <div class="w-16 h-16 rounded-full bg-warning-container text-on-warning-container flex items-center justify-center">
+        <span class="material-symbols-outlined text-[32px]" aria-hidden="true">gps_not_fixed</span>
+      </div>
+      <div class="flex flex-col gap-xs max-w-xs">
+        <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Weak GPS Signal (±85m)</h2>
+        <p class="font-body text-body-md text-on-surface-variant text-pretty" data-design-text-token="body-md">Accuracy must be within ±30m to check in. Step outside or away from tall structures and retry.</p>
+      </div>
+      <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="setCameraState(&#39;live&#39;)" class="w-full min-h-[48px] px-lg py-sm rounded bg-primary text-on-primary">
+        <span class="font-label text-label-lg" data-design-text-token="label-lg">Retry GPS Lock</span>
+      </button>
+    </main>
+
+    <!-- STATE 8: FAILED ATTENDANCE -->
+    <main id="state-failed" hidden class="flex-1 p-page-x flex flex-col items-center justify-center gap-lg text-center">
+      <div class="w-16 h-16 rounded-full bg-error-container text-on-error-container flex items-center justify-center">
+        <span class="material-symbols-outlined text-[32px]" aria-hidden="true">error</span>
+      </div>
+      <div class="flex flex-col gap-xs max-w-xs">
+        <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Check-In Failed</h2>
+        <p class="font-body text-body-md text-on-surface-variant text-pretty" data-design-text-token="body-md">Network timeout while uploading your attendance. Your photo was not saved.</p>
+      </div>
+      <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="setCameraState(&#39;captured&#39;)" class="w-full min-h-[48px] px-lg py-sm rounded bg-primary text-on-primary">
+        <span class="font-label text-label-lg" data-design-text-token="label-lg">Try Again</span>
+      </button>
+    </main>
+
+  </div>
+
+  <script>
+    const states = ['live', 'captured', 'uploading', 'success', 'camera-denied', 'gps-denied', 'poor-gps', 'failed'];
+    function setCameraState(target) {
+      states.forEach((s) => {
+        const el = document.getElementById('state-' + s);
+        const btn = document.querySelector('[data-state-btn="' + s + '"]');
+        if (el) el.hidden = (s !== target);
+        if (btn) {
+          if (s === target) {
+            btn.className = 'px-sm py-xs rounded-full bg-primary text-on-primary font-label text-label-sm';
+          } else {
+            btn.className = 'px-sm py-xs rounded-full bg-surface-container text-on-surface-variant border border-outline font-label text-label-sm';
+          }
+        }
+      });
+    }
+  </script>
+
+
+</body></html>

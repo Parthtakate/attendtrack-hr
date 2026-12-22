@@ -1,0 +1,295 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+import '../../core/network/dio_client.dart';
+import 'field_visit_models.dart';
+
+final fieldVisitRepositoryProvider = Provider<FieldVisitRepository>((ref) {
+  return FieldVisitRepository(ref.read(dioClientProvider));
+});
+
+class FieldVisitRepository {
+  FieldVisitRepository(this._dio);
+
+  final Dio _dio;
+  Database? _db;
+
+  Future<Database> _getDb() async {
+    if (_db != null) return _db!;
+    final dbPath = await getDatabasesPath();
+    _db = await openDatabase(
+      p.join(dbPath, 'field_visit_offline_queue.db'),
+      version: 1,
+      onCreate: (db, version) async {
+        await db.execute('''
+          CREATE TABLE offline_visit_actions (
+            id TEXT PRIMARY KEY,
+            visit_id TEXT NOT NULL,
+            status TEXT NOT NULL,
+            remarks TEXT,
+            completion_details TEXT,
+            lat REAL,
+            lng REAL,
+            accuracy REAL,
+            captured_at TEXT NOT NULL,
+            idempotency_key TEXT NOT NULL UNIQUE,
+            gps_unavailable INTEGER NOT NULL DEFAULT 0,
+            gps_failure_reason TEXT,
+            sync_status TEXT NOT NULL DEFAULT 'PENDING_SYNC',
+            last_error TEXT
+          )
+        ''');
+      },
+    );
+    return _db!;
+  }
+
+  Future<void> enqueueOfflineAction(OfflineVisitAction action) async {
+    final db = await _getDb();
+    await db.insert(
+      'offline_visit_actions',
+      action.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<List<OfflineVisitAction>> getOfflineActions() async {
+    final db = await _getDb();
+    final rows = await db.query(
+      'offline_visit_actions',
+      orderBy: 'captured_at DESC',
+    );
+    return rows.map(OfflineVisitAction.fromMap).toList();
+  }
+
+  Future<int> syncPendingActions() async {
+    final db = await _getDb();
+    final rows = await db.query(
+      'offline_visit_actions',
+      where: 'sync_status IN (?, ?)',
+      whereArgs: ['PENDING_SYNC', 'SYNC_FAILED'],
+      orderBy: 'captured_at ASC',
+    );
+    int syncedCount = 0;
+    for (final row in rows) {
+      final action = OfflineVisitAction.fromMap(row);
+      try {
+        await updateStatus(
+          visitId: action.visitId,
+          status: FieldVisitStatus.values.firstWhere(
+            (e) => e.name == action.status,
+            orElse: () => FieldVisitStatus.IN_PROGRESS,
+          ),
+          remarks: action.remarks,
+          completionDetails: action.completionDetails,
+          lat: action.lat,
+          lng: action.lng,
+          accuracy: action.accuracy,
+          capturedAt: action.capturedAt,
+          idempotencyKey: action.idempotencyKey,
+          gpsUnavailable: action.gpsUnavailable,
+          gpsFailureReason: action.gpsFailureReason,
+        );
+        await db.update(
+          'offline_visit_actions',
+          {'sync_status': 'SYNCED', 'last_error': null},
+          where: 'id = ?',
+          whereArgs: [action.id],
+        );
+        syncedCount++;
+      } catch (e) {
+        await db.update(
+          'offline_visit_actions',
+          {'sync_status': 'SYNC_FAILED', 'last_error': e.toString()},
+          where: 'id = ?',
+          whereArgs: [action.id],
+        );
+      }
+    }
+    return syncedCount;
+  }
+
+  double? _toDouble(dynamic v) {
+    if (v == null) return null;
+    if (v is num) return v.toDouble();
+    return double.tryParse(v.toString());
+  }
+
+  Future<List<FieldVisit>> listVisits({FieldVisitStatus? status}) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '/field-visits',
+      queryParameters: {
+        if (status != null) 'status': status.name,
+      },
+    );
+    final data = res.data?['data'] as Map<String, dynamic>? ?? {};
+    final items = (data['items'] as List<dynamic>? ?? [])
+        .cast<Map<String, dynamic>>();
+
+    return items.map(_fromJson).toList();
+  }
+
+  FieldVisit _fromJson(Map<String, dynamic> j) {
+    final emp = j['employee'] as Map<String, dynamic>?;
+    return FieldVisit(
+      id: j['id'] as String,
+      title: j['title'] as String,
+      purpose: j['purpose'] as String,
+      employeeId: j['employeeId'] as String,
+      employeeName: (emp?['name'] as String?) ?? (j['employeeId'] as String),
+      visitDate: (j['visitDate'] as String).substring(0, 10),
+      scheduledTime: j['scheduledTime'] as String,
+      customerName: j['customerName'] as String?,
+      address: j['address'] as String?,
+      landmark: j['landmark'] as String?,
+      instructions: j['instructions'] as String?,
+      lat: _toDouble(j['lat']),
+      lng: _toDouble(j['lng']),
+      locationSource: j['locationSource'] as String?,
+      destinationAccuracy: _toDouble(j['destinationAccuracy']),
+      geofenceRadiusM: (j['geofenceRadiusM'] as int?) ?? 100,
+      status: FieldVisitStatus.values.firstWhere(
+        (e) => e.name == j['status'],
+        orElse: () => FieldVisitStatus.ASSIGNED,
+      ),
+      remarks: j['remarks'] as String?,
+      completionDetails: j['completionDetails'] as String?,
+      checkInLat: _toDouble(j['checkInLat']),
+      checkInLng: _toDouble(j['checkInLng']),
+      checkInAccuracy: _toDouble(j['checkInAccuracy']),
+      checkInAt: j['checkInAt'] as String?,
+      checkInDistanceM: _toDouble(j['checkInDistanceM']),
+      verificationStatus: j['verificationStatus'] as String?,
+      gpsFailureReason: j['gpsFailureReason'] as String?,
+    );
+  }
+
+  Future<FieldVisit> getVisit(String visitId) async {
+    final res = await _dio.get<Map<String, dynamic>>('/field-visits/$visitId');
+    final data = res.data?['data'] as Map<String, dynamic>? ?? {};
+    return _fromJson(data);
+  }
+
+  Future<void> assignVisit(String visitId, String employeeId) async {
+    await _dio.patch<void>(
+      '/field-visits/$visitId/assign',
+      data: {'employeeId': employeeId},
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> geocodeAddress(String query) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '/field-visits/geocode',
+      queryParameters: {'q': query},
+    );
+    final data = res.data?['data'] as Map<String, dynamic>? ?? {};
+    final results = (data['results'] as List<dynamic>? ?? []);
+    return results.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+  }
+
+  Future<String?> reverseGeocode(double lat, double lng) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '/field-visits/reverse-geocode',
+        queryParameters: {'lat': lat, 'lng': lng},
+      );
+      final data = res.data?['data'] as Map<String, dynamic>? ?? {};
+      return data['address'] as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> createVisit({
+    required String title,
+    required String purpose,
+    required String employeeId,
+    required String visitDate,
+    required String scheduledTime,
+    String? customerName,
+    String? address,
+    String? landmark,
+    String? instructions,
+    required double lat,
+    required double lng,
+    String? locationSource,
+    double? destinationAccuracy,
+    String? locationCapturedAt,
+    String? locationConfirmedAt,
+    int geofenceRadiusM = 100,
+  }) async {
+    await _dio.post<void>(
+      '/field-visits',
+      data: {
+        'title': title,
+        'purpose': purpose,
+        'employeeId': employeeId,
+        'visitDate': visitDate,
+        'scheduledTime': scheduledTime,
+        if (customerName != null && customerName.isNotEmpty)
+          'customerName': customerName,
+        if (address != null && address.isNotEmpty) 'address': address,
+        if (landmark != null && landmark.isNotEmpty) 'landmark': landmark,
+        if (instructions != null && instructions.isNotEmpty)
+          'instructions': instructions,
+        'lat': lat,
+        'lng': lng,
+        if (locationSource != null) 'locationSource': locationSource,
+        if (destinationAccuracy != null)
+          'destinationAccuracy': destinationAccuracy,
+        if (locationCapturedAt != null)
+          'locationCapturedAt': locationCapturedAt,
+        if (locationConfirmedAt != null)
+          'locationConfirmedAt': locationConfirmedAt,
+        'geofenceRadiusM': geofenceRadiusM,
+      },
+    );
+  }
+
+  Future<void> updateStatus({
+    required String visitId,
+    required FieldVisitStatus status,
+    String? remarks,
+    String? completionDetails,
+    double? lat,
+    double? lng,
+    double? accuracy,
+    String? capturedAt,
+    String? idempotencyKey,
+    bool gpsUnavailable = false,
+    String? gpsFailureReason,
+  }) async {
+    await _dio.patch<void>(
+      '/field-visits/$visitId/status',
+      data: {
+        'status': status.name,
+        if (remarks != null && remarks.isNotEmpty) 'remarks': remarks,
+        if (completionDetails != null && completionDetails.isNotEmpty)
+          'completionDetails': completionDetails,
+        if (lat != null) 'lat': lat,
+        if (lng != null) 'lng': lng,
+        if (accuracy != null) 'accuracy': accuracy,
+        if (capturedAt != null) 'capturedAt': capturedAt,
+        if (idempotencyKey != null) 'idempotencyKey': idempotencyKey,
+        if (gpsUnavailable) 'gpsUnavailable': true,
+        if (gpsFailureReason != null && gpsFailureReason.isNotEmpty)
+          'gpsFailureReason': gpsFailureReason,
+      },
+    );
+  }
+
+  Future<void> reviewException({
+    required String visitId,
+    required String decision,
+    String? note,
+  }) async {
+    await _dio.patch<void>(
+      '/field-visits/$visitId/exception-review',
+      data: {
+        'decision': decision,
+        if (note != null && note.isNotEmpty) 'note': note,
+      },
+    );
+  }
+}

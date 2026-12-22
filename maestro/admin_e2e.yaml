@@ -1,0 +1,112 @@
+appId: com.example.attendtrack
+---
+- launchApp:
+    stopApp: false
+- runFlow:
+    when:
+      notVisible: "Admin & Configuration"
+    commands:
+      - back
+- extendedWaitUntil:
+    visible: "Admin & Configuration"
+    timeout: 10000
+
+# 1. Company Profile
+- scrollUntilVisible:
+    element: "Company Profile"
+    direction: DOWN
+- tapOn: "Company Profile"
+- extendedWaitUntil:
+    visible: "Company Name *"
+    timeout: 10000
+- back
+
+# 2. Admin User Management
+- scrollUntilVisible:
+    element: "Admin User Management"
+    direction: DOWN
+- tapOn: "Admin User Management"
+- extendedWaitUntil:
+    visible: "Create User"
+    timeout: 10000
+- back
+
+# 3. Audit Logs
+- scrollUntilVisible:
+    element: "Audit Logs"
+    direction: DOWN
+- tapOn: "Audit Logs"
+- extendedWaitUntil:
+    visible: "Audit Logs"
+    timeout: 10000
+- back
+
+# 4. App Force-Update Config
+- scrollUntilVisible:
+    element: "App Force-Update Config"
+    direction: DOWN
+- tapOn: "App Force-Update Config"
+- extendedWaitUntil:
+    visible: "Force-Update Config"
+    timeout: 10000
+- back
+
+# 5. Office Locations
+- scrollUntilVisible:
+    element: "Office Locations"
+    direction: DOWN
+- tapOn: "Office Locations"
+- extendedWaitUntil:
+    visible: "Office Locations"
+    timeout: 10000
+- back
+
+# 6. Salary Policy
+- scrollUntilVisible:
+    element: "Salary Policy"
+    direction: DOWN
+- tapOn: "Salary Policy"
+- extendedWaitUntil:
+    visible: "Save Policy"
+    timeout: 10000
+- back
+
+# 7. Shift Management
+- scrollUntilVisible:
+    element: "Shift Management"
+    direction: DOWN
+- tapOn: "Shift Management"
+- extendedWaitUntil:
+    visible: "Shift Management"
+    timeout: 10000
+- back
+
+# 8. Holidays & Working Days
+- scrollUntilVisible:
+    element: "Holidays & Working Days"
+    direction: UP
+- tapOn: "Holidays & Working Days"
+- extendedWaitUntil:
+    visible: "Holiday & Working Days"
+    timeout: 10000
+- back
+
+# 9. HR Employee List
+- scrollUntilVisible:
+    element: "HR Employee List"
+    direction: UP
+- tapOn: "HR Employee List"
+- extendedWaitUntil:
+    visible: "HR Employee List"
+    timeout: 10000
+- back
+
+# 10. Payroll Management (read-only)
+- scrollUntilVisible:
+    element: "Payroll Management"
+    direction: DOWN
+- tapOn: "Payroll Management"
+- extendedWaitUntil:
+    visible: "Payroll Management"
+    timeout: 10000
+- back

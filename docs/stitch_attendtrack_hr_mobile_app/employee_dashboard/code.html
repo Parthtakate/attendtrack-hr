@@ -1,0 +1,410 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Employee Dashboard — AttendTrack HR</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#2563EB',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EFF6FF',
+        'on-primary-container': '#1E3A8A',
+        'deep-navy': '#101828',
+        'on-deep-navy': '#FFFFFF',
+        'surface': '#F8FAFC',
+        'on-surface': '#101828',
+        'surface-container': '#FFFFFF',
+        'on-surface-container': '#101828',
+        'surface-container-low': '#F1F5F9',
+        'on-surface-variant': '#475569',
+        'neutral-gray': '#64748B',
+        'outline': '#E5E7EB',
+        'outline-variant': '#CBD5E1',
+        'success': '#16A34A',
+        'on-success': '#272727',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#F59E0B',
+        'on-warning': '#101828',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEE2E2',
+        'on-error-container': '#7F1D1D',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '48px',
+        'page-x': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased min-h-[884px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+  <div class="max-w-md mx-auto min-h-[884px] bg-surface flex flex-col relative pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- App Header -->
+    <header class="px-page-x pt-md pb-sm flex items-center justify-between gap-sm bg-surface sticky top-0 z-20 border-b border-outline">
+      <div class="flex items-center gap-sm min-w-0">
+        <div data-component-id="avatar-image" data-component-type="avatar" data-component-variant="image" role="img" aria-label="Rahul Sharma" class="w-11 h-11 rounded-full overflow-hidden border border-outline bg-surface-container-low shrink-0">
+          <img src="images/image_1.png" alt="Rahul Sharma" class="w-full h-full object-cover">
+        </div>
+        <div class="min-w-0">
+          <h1 class="font-headline text-headline-md text-on-surface truncate" data-design-text-token="headline-md">Good Morning, Rahul</h1>
+          <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Saturday, 19 Dec 2026</p>
+        </div>
+      </div>
+
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Notifications, 2 unread" class="relative inline-flex items-center justify-center w-11 h-11 rounded-full bg-surface-container text-on-surface border border-outline transition-colors duration-state-change ease-state-change hover:bg-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+        <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-hidden="true" class="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-error ring-2 ring-surface-container"></span>
+      </button>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 px-page-x pt-md flex flex-col gap-md">
+
+      <!-- State Preview Toggle (Before Check-In vs Checked-In) -->
+      <div class="flex items-center justify-between gap-sm bg-surface-container-low p-xs rounded border border-outline" role="tablist" aria-label="Attendance state preview">
+        <button id="tab-before" type="button" role="tab" aria-selected="true" onclick="setAttendanceState(&#39;before&#39;)" class="flex-1 min-h-[36px] px-sm py-xs rounded-sm bg-surface-container text-on-surface shadow-sm font-label text-label-md transition-colors duration-state-change">
+          <span data-design-text-token="label-md">Before Check-In</span>
+        </button>
+        <button id="tab-after" type="button" role="tab" aria-selected="false" onclick="setAttendanceState(&#39;after&#39;)" class="flex-1 min-h-[36px] px-sm py-xs rounded-sm text-on-surface-variant font-label text-label-md transition-colors duration-state-change">
+          <span data-design-text-token="label-md">Checked In</span>
+        </button>
+      </div>
+
+      <!-- Primary Attendance Status Card: BEFORE CHECK-IN -->
+      <article id="card-before-checkin" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-lg bg-surface-container border border-outline p-md shadow-sm flex flex-col gap-md">
+        <header class="flex items-start justify-between gap-sm">
+          <div>
+            <span class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">Today&#39;s Shift • 09:00 AM – 06:00 PM</span>
+            <h2 class="font-headline text-headline-lg text-on-surface mt-xs" data-design-text-token="headline-lg">Not Checked In</h2>
+          </div>
+          <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-warning-container text-on-warning-container shrink-0">
+            <span class="w-1.5 h-1.5 rounded-full bg-warning" aria-hidden="true"></span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Pending</span>
+          </span>
+        </header>
+
+        <!-- Readiness Indicators Grid -->
+        <div class="grid grid-cols-2 gap-sm">
+          <div class="rounded-sm bg-surface p-sm border border-outline flex items-center gap-sm">
+            <span class="material-symbols-outlined text-[18px] text-success" aria-hidden="true">photo_camera</span>
+            <div class="min-w-0">
+              <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Camera</p>
+              <p class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Allowed</p>
+            </div>
+          </div>
+
+          <div class="rounded-sm bg-surface p-sm border border-outline flex items-center gap-sm">
+            <span class="material-symbols-outlined text-[18px] text-success" aria-hidden="true">my_location</span>
+            <div class="min-w-0">
+              <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">GPS Accuracy</p>
+              <p class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">±6m • Ready</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Location Readiness Line -->
+        <div class="flex items-center gap-sm px-sm py-xs rounded-sm bg-primary-container text-on-primary-container">
+          <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">location_on</span>
+          <p class="font-body text-body-sm" data-design-text-token="body-sm">GPS permission active • Sector 62, Noida</p>
+        </div>
+
+        <!-- Primary Check In CTA -->
+        <footer>
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" onclick="setAttendanceState(&#39;after&#39;)" class="w-full inline-flex items-center justify-center gap-sm min-h-[52px] px-lg py-sm rounded bg-primary text-on-primary shadow-sm transition-colors duration-state-change ease-state-change hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 active:scale-[0.99]">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">photo_camera</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Check In with Selfie</span>
+          </button>
+        </footer>
+      </article>
+
+      <!-- Primary Attendance Status Card: AFTER CHECK-IN -->
+      <article id="card-after-checkin" hidden data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-lg bg-surface-container border border-outline p-md shadow-sm flex flex-col gap-md">
+        <header class="flex items-start justify-between gap-sm">
+          <div>
+            <span class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">Working Duration Today</span>
+            <h2 class="font-display text-display-lg-mobile text-on-surface tabular-nums mt-xs" data-design-text-token="display-lg-mobile">04h 18m</h2>
+          </div>
+          <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-success-container text-on-success-container shrink-0">
+            <span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Active Shift</span>
+          </span>
+        </header>
+
+        <!-- Check-in & Check-out Time Row -->
+        <div class="grid grid-cols-2 gap-sm">
+          <div class="rounded-sm bg-surface p-sm border border-outline">
+            <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Check-In Time</p>
+            <p class="font-title text-title-md text-on-surface tabular-nums mt-xs" data-design-text-token="title-md">09:12 AM</p>
+          </div>
+
+          <div class="rounded-sm bg-surface p-sm border border-outline">
+            <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Check-Out Time</p>
+            <p class="font-title text-title-md text-on-surface-variant tabular-nums mt-xs" data-design-text-token="title-md">-- : --</p>
+          </div>
+        </div>
+
+        <!-- Location Tracking Indicator -->
+        <div class="flex items-center justify-between gap-sm px-sm py-xs rounded-sm bg-primary-container text-on-primary-container">
+          <div class="flex items-center gap-sm min-w-0">
+            <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">gps_fixed</span>
+            <p class="font-body text-body-sm" data-design-text-token="body-sm">Shift location logging active</p>
+          </div>
+          <span class="font-mono text-mono-sm tabular-nums shrink-0" data-design-text-token="mono-sm">±8m</span>
+        </div>
+
+        <!-- Next Action: Check Out -->
+        <footer>
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" onclick="setAttendanceState(&#39;before&#39;)" class="w-full inline-flex items-center justify-center gap-sm min-h-[52px] px-lg py-sm rounded bg-deep-navy text-on-deep-navy shadow-sm transition-colors duration-state-change ease-state-change hover:bg-on-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 active:scale-[0.99]">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Check Out</span>
+          </button>
+        </footer>
+      </article>
+
+      <!-- Monthly Attendance Summary -->
+      <section aria-labelledby="monthly-summary-heading" class="flex flex-col gap-sm">
+        <div class="flex items-center justify-between gap-sm">
+          <h2 id="monthly-summary-heading" class="font-title text-title-md text-on-surface" data-design-text-token="title-md">December Summary</h2>
+          <a href="#history" class="font-label text-label-md text-primary hover:underline" data-design-text-token="label-md">View Calendar</a>
+        </div>
+
+        <div class="grid grid-cols-3 gap-sm items-stretch">
+          <article class="rounded-md bg-surface-container border border-outline p-md flex flex-col gap-xs h-full">
+            <div class="flex items-center gap-xs">
+              <span class="w-2 h-2 rounded-full bg-success shrink-0" aria-hidden="true"></span>
+              <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Present</span>
+            </div>
+            <p class="font-headline text-headline-lg text-on-surface tabular-nums" data-design-text-token="headline-lg">15</p>
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Days</span>
+          </article>
+
+          <article class="rounded-md bg-surface-container border border-outline p-md flex flex-col gap-xs h-full">
+            <div class="flex items-center gap-xs">
+              <span class="w-2 h-2 rounded-full bg-error shrink-0" aria-hidden="true"></span>
+              <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Absent</span>
+            </div>
+            <p class="font-headline text-headline-lg text-on-surface tabular-nums" data-design-text-token="headline-lg">1</p>
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Day</span>
+          </article>
+
+          <article class="rounded-md bg-surface-container border border-outline p-md flex flex-col gap-xs h-full">
+            <div class="flex items-center gap-xs">
+              <span class="w-2 h-2 rounded-full bg-primary shrink-0" aria-hidden="true"></span>
+              <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Leave</span>
+            </div>
+            <p class="font-headline text-headline-lg text-on-surface tabular-nums" data-design-text-token="headline-lg">2</p>
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Days</span>
+          </article>
+        </div>
+      </section>
+
+      <!-- Leave Balance Preview -->
+      <a href="#leave" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="rounded-md bg-surface-container border border-outline p-md flex flex-col gap-sm transition-colors duration-state-change ease-state-change hover:bg-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <header class="flex items-center justify-between gap-sm">
+          <div class="flex items-center gap-sm">
+            <span class="w-8 h-8 rounded-sm bg-primary-container text-primary flex items-center justify-center shrink-0" aria-hidden="true">
+              <span class="material-symbols-outlined text-[18px]">event_available</span>
+            </span>
+            <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Leave Balance</h3>
+          </div>
+          <span class="inline-flex items-center gap-xs font-label text-label-md text-primary" data-design-text-token="label-md">
+            Apply
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span>
+          </span>
+        </header>
+
+        <div class="grid grid-cols-3 gap-sm pt-xs border-t border-outline">
+          <div>
+            <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Sick</p>
+            <p class="font-title text-title-md text-on-surface tabular-nums" data-design-text-token="title-md">4 days</p>
+          </div>
+          <div>
+            <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Casual</p>
+            <p class="font-title text-title-md text-on-surface tabular-nums" data-design-text-token="title-md">3 days</p>
+          </div>
+          <div>
+            <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Earned</p>
+            <p class="font-title text-title-md text-on-surface tabular-nums" data-design-text-token="title-md">5 days</p>
+          </div>
+        </div>
+      </a>
+
+      <!-- Recent Attendance Activity -->
+      <section aria-labelledby="recent-activity-heading" class="flex flex-col gap-sm">
+        <h2 id="recent-activity-heading" class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Recent Activity</h2>
+
+        <div class="rounded-md bg-surface-container border border-outline divide-y divide-outline">
+          <div class="p-md flex items-center justify-between gap-sm">
+            <div>
+              <p class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Fri, 18 Dec</p>
+              <p class="font-body text-body-sm text-on-surface-variant tabular-nums" data-design-text-token="body-sm">09:04 AM – 06:15 PM (09h 11m)</p>
+            </div>
+            <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-success-container text-on-success-container shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span>
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">Present</span>
+            </span>
+          </div>
+
+          <div class="p-md flex items-center justify-between gap-sm">
+            <div>
+              <p class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Thu, 17 Dec</p>
+              <p class="font-body text-body-sm text-on-surface-variant tabular-nums" data-design-text-token="body-sm">09:11 AM – 06:08 PM (08h 57m)</p>
+            </div>
+            <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-success-container text-on-success-container shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span>
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">Present</span>
+            </span>
+          </div>
+
+          <div class="p-md flex items-center justify-between gap-sm">
+            <div>
+              <p class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Wed, 16 Dec</p>
+              <p class="font-body text-body-sm text-on-surface-variant tabular-nums" data-design-text-token="body-sm">09:02 AM – 01:30 PM (04h 28m)</p>
+            </div>
+            <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-warning-container text-on-warning-container shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-warning" aria-hidden="true"></span>
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">Half-Day</span>
+            </span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Navigation Bar (Employee Role) -->
+    <nav aria-label="Employee navigation" class="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-surface-container border-t border-outline px-sm py-sm z-30">
+      <ul class="grid grid-cols-5 items-center">
+        <li>
+          <a href="#home" aria-current="page" class="flex flex-col items-center justify-center gap-xs py-xs text-primary">
+            <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">home</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
+          </a>
+        </li>
+        <li>
+          <a href="#history" class="flex flex-col items-center justify-center gap-xs py-xs text-on-surface-variant hover:text-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">calendar_month</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">History</span>
+          </a>
+        </li>
+        <li>
+          <a href="#leave" class="flex flex-col items-center justify-center gap-xs py-xs text-on-surface-variant hover:text-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">event_busy</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Leave</span>
+          </a>
+        </li>
+        <li>
+          <a href="#payslips" class="flex flex-col items-center justify-center gap-xs py-xs text-on-surface-variant hover:text-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">receipt_long</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Payslips</span>
+          </a>
+        </li>
+        <li>
+          <a href="#profile" class="flex flex-col items-center justify-center gap-xs py-xs text-on-surface-variant hover:text-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">person</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Profile</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+  </div>
+
+  <script>
+    function setAttendanceState(state) {
+      const beforeCard = document.getElementById('card-before-checkin');
+      const afterCard = document.getElementById('card-after-checkin');
+      const tabBefore = document.getElementById('tab-before');
+      const tabAfter = document.getElementById('tab-after');
+
+      if (state === 'after') {
+        beforeCard.hidden = true;
+        afterCard.hidden = false;
+        tabBefore.setAttribute('aria-selected', 'false');
+        tabAfter.setAttribute('aria-selected', 'true');
+        tabAfter.classList.add('bg-surface-container', 'text-on-surface', 'shadow-sm');
+        tabAfter.classList.remove('text-on-surface-variant');
+        tabBefore.classList.remove('bg-surface-container', 'text-on-surface', 'shadow-sm');
+        tabBefore.classList.add('text-on-surface-variant');
+      } else {
+        beforeCard.hidden = false;
+        afterCard.hidden = true;
+        tabBefore.setAttribute('aria-selected', 'true');
+        tabAfter.setAttribute('aria-selected', 'false');
+        tabBefore.classList.add('bg-surface-container', 'text-on-surface', 'shadow-sm');
+        tabBefore.classList.remove('text-on-surface-variant');
+        tabAfter.classList.remove('bg-surface-container', 'text-on-surface', 'shadow-sm');
+        tabAfter.classList.add('text-on-surface-variant');
+      }
+    }
+  </script>
+
+
+</body></html>
