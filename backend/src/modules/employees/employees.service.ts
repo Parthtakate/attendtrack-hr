@@ -5,11 +5,12 @@ import {
   ConflictException,
   BadRequestException,
 } from '@nestjs/common';
-import { Prisma, Role } from '@prisma/client';
+import { Prisma, Role, SalaryType } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { ulid } from 'ulid';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
+import { finalizedPayrollMonths } from '../../common/payroll-period';
 import {
   AssignRoleDto,
   AssignSupervisorDto,
@@ -23,11 +24,14 @@ export class EmployeesService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Parse a validated YYYY-MM-DD key as a UTC date-only value. */
-  private toDateOnly(value: string | null): Date | null {
+  private toDateOnly(
+    value: string | null,
+    message = 'Employment dates must be valid YYYY-MM-DD date-only values',
+  ): Date | null {
     if (value === null) return null;
     const date = new Date(`${value}T00:00:00.000Z`);
     if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
-      throw new BadRequestException('Employment dates must be valid YYYY-MM-DD date-only values');
+      throw new BadRequestException(message);
     }
     return date;
   }
@@ -77,6 +81,7 @@ export class EmployeesService {
     if (query.search) {
       where.OR = [
         { name: { contains: query.search, mode: 'insensitive' } },
+        { englishName: { contains: query.search, mode: 'insensitive' } },
         { employeeCode: { contains: query.search, mode: 'insensitive' } },
         { phone: { contains: query.search } },
       ];
@@ -93,6 +98,7 @@ export class EmployeesService {
           id: true,
           employeeCode: true,
           name: true,
+          englishName: true,
           phone: true,
           role: true,
           department: true,
@@ -125,6 +131,7 @@ export class EmployeesService {
         id: true,
         employeeCode: true,
         name: true,
+        englishName: true,
         phone: true,
         role: true,
         department: true,
@@ -142,6 +149,7 @@ export class EmployeesService {
           },
         },
         salaryConfigs: {
+          where: { replacedAt: null },
           orderBy: { effectiveFrom: 'desc' },
           take: 1,
           select: {
@@ -181,6 +189,7 @@ export class EmployeesService {
           id: ulid(),
           employeeCode,
           name: dto.name,
+          englishName: dto.englishName,
           phone: dto.phone,
           passwordHash,
           role: dto.role,
@@ -192,6 +201,7 @@ export class EmployeesService {
           id: true,
           employeeCode: true,
           name: true,
+          englishName: true,
           phone: true,
           role: true,
           department: true,
@@ -234,21 +244,21 @@ export class EmployeesService {
     dto: UpdateEmployeeDto,
     ipAddress?: string,
   ) {
-    // HR manages employment dates only; full profile/status edits remain Admin-only.
+    // HR manages employment dates and the English name; full profile/status edits remain Admin-only.
     if (admin.role === Role.HR) {
-      const allowed = new Set(['dateOfJoining', 'exitDate']);
+      const allowed = new Set(['dateOfJoining', 'exitDate', 'englishName']);
       const disallowed = Object.entries(dto).filter(
         ([key, value]) => value !== undefined && !allowed.has(key),
       );
       if (disallowed.length > 0) {
-        throw new ForbiddenException('HR can only update employment dates');
+        throw new ForbiddenException('HR can only update employment dates and the English name');
       }
     }
 
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.user.findUnique({
         where: { id },
-        select: { dateOfJoining: true, exitDate: true },
+        select: { dateOfJoining: true, exitDate: true, englishName: true },
       });
       if (!existing) {
         throw new NotFoundException('Employee not found');
@@ -266,6 +276,7 @@ export class EmployeesService {
         where: { id },
         data: {
           name: dto.name,
+          englishName: dto.englishName,
           department: dto.department,
           isActive: dto.isActive,
           dateOfJoining,
@@ -275,6 +286,7 @@ export class EmployeesService {
           id: true,
           employeeCode: true,
           name: true,
+          englishName: true,
           phone: true,
           role: true,
           department: true,
@@ -295,13 +307,45 @@ export class EmployeesService {
           meta: {
             dateOfJoining: dateOfJoining ? dateOfJoining.toISOString().slice(0, 10) : null,
             exitDate: exitDate ? exitDate.toISOString().slice(0, 10) : null,
+            ...(dto.englishName !== undefined && {
+              englishName: { from: existing.englishName, to: dto.englishName },
+            }),
           },
           ipAddress,
         },
       });
 
-      return updated;
+      // Someone employed for more or fewer days than a finalized payroll has paid for.
+      const months = [
+        ...(await this.finalizedBetween(tx, existing.dateOfJoining, dateOfJoining, 0)),
+        ...(await this.finalizedBetween(tx, existing.exitDate, exitDate, 1)),
+      ];
+      return { ...updated, finalizedPayrollMonths: [...new Set(months)].sort() };
     });
+  }
+
+  /**
+   * Finalized months with days that moving a date from one day to another adds or takes
+   * away. No date means employed since ever or without end. The exit date itself is a day
+   * of work, so its change starts one day later (`shift`).
+   */
+  private async finalizedBetween(
+    tx: Prisma.TransactionClient,
+    before: Date | null,
+    after: Date | null,
+    shift: 0 | 1,
+  ): Promise<string[]> {
+    if (before?.getTime() === after?.getTime()) return [];
+    const DAY_MS = 86_400_000;
+    const known = [before, after].filter((d) => d !== null).map((d) => d.getTime());
+    const isOpen = known.length < 2;
+    const first = isOpen && shift === 0 ? 0 : Math.min(...known) + shift * DAY_MS;
+    const last = Math.max(...known) - (1 - shift) * DAY_MS;
+    return finalizedPayrollMonths(
+      tx,
+      new Date(first),
+      isOpen && shift === 1 ? undefined : new Date(last),
+    );
   }
 
   async assignRole(
@@ -381,21 +425,42 @@ export class EmployeesService {
     dto: CreateSalaryConfigDto,
     ipAddress?: string,
   ) {
-    return this.prisma.$transaction(async (tx) => {
+    const effectiveFrom = this.toDateOnly(
+      dto.effectiveFrom,
+      'The start date of the salary does not exist',
+    )!;
+    const isMonthly = dto.salaryType === SalaryType.MONTHLY_FIXED;
+    const dateTaken = () =>
+      new ConflictException({
+        code: 'SALARY_DATE_TAKEN',
+        message: `There is already a salary entry from ${dto.effectiveFrom}`,
+      });
+
+    const save = this.prisma.$transaction(async (tx) => {
+      // Waits for a payroll that is being finalized, which locks everyone's row as well.
+      await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${employeeId} FOR UPDATE`;
+      const employee = await tx.user.findUnique({ where: { id: employeeId } });
+      if (!employee || employee.deletedAt) {
+        throw new NotFoundException('Employee not found');
+      }
+      const existing = await tx.salaryConfig.findFirst({
+        where: { employeeId, effectiveFrom, replacedAt: null },
+      });
+      if (existing && !dto.replaceExisting) throw dateTaken();
+      if (existing) {
+        await tx.salaryConfig.update({
+          where: { id: existing.id },
+          data: { replacedAt: new Date() },
+        });
+      }
       const config = await tx.salaryConfig.create({
         data: {
           id: ulid(),
           employeeId,
           salaryType: dto.salaryType,
-          monthlySalary:
-            dto.monthlySalary !== undefined
-              ? new Prisma.Decimal(dto.monthlySalary)
-              : null,
-          dailyRate:
-            dto.dailyRate !== undefined
-              ? new Prisma.Decimal(dto.dailyRate)
-              : null,
-          effectiveFrom: new Date(`${dto.effectiveFrom}T00:00:00.000Z`),
+          monthlySalary: isMonthly ? new Prisma.Decimal(dto.monthlySalary!) : null,
+          dailyRate: isMonthly ? null : new Prisma.Decimal(dto.dailyRate!),
+          effectiveFrom,
           createdBy: admin.userId,
         },
       });
@@ -408,12 +473,29 @@ export class EmployeesService {
           action: 'SALARY_CONFIG_CREATED',
           module: 'EMPLOYEES',
           targetId: employeeId,
-          meta: { salaryType: dto.salaryType, effectiveFrom: dto.effectiveFrom },
+          meta: {
+            salaryType: dto.salaryType,
+            effectiveFrom: dto.effectiveFrom,
+            ...(existing ? { replacedEntryId: existing.id } : {}),
+          },
           ipAddress,
         },
       });
 
-      return config;
+      const next = await tx.salaryConfig.findFirst({
+        where: { employeeId, replacedAt: null, effectiveFrom: { gt: effectiveFrom } },
+        orderBy: { effectiveFrom: 'asc' },
+      });
+      const lastDay = next ? new Date(next.effectiveFrom.getTime() - 86_400_000) : undefined;
+      const months = await finalizedPayrollMonths(tx, effectiveFrom, lastDay);
+      return { ...config, finalizedPayrollMonths: months };
+    });
+    return save.catch((err: unknown) => {
+      // Two entries for the same date at the same moment; the database lets one through.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw dateTaken();
+      }
+      throw err;
     });
   }
 

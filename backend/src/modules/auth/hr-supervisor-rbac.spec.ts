@@ -10,7 +10,7 @@ describe('HR & Supervisor Auth and RBAC', () => {
         sign: jest.fn().mockReturnValue('mock-jwt'),
         verify: jest.fn(),
       } as any;
-      const mockConfig = { get: jest.fn().mockReturnValue('secret') } as any;
+      const mockConfig = { get: jest.fn(), getOrThrow: jest.fn().mockReturnValue('secret') } as any;
       const mockPrisma = {
         user: {
           findUnique: jest.fn().mockResolvedValue({

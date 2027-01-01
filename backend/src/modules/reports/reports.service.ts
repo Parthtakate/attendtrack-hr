@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { AttendanceStatus, LeaveStatus, Role } from '@prisma/client';
+import { AttendanceStatus, LeaveStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
 function getIstDateString(date: Date): string {
@@ -48,19 +48,10 @@ export class ReportsService {
       };
     }
 
-    const [attendances, onLeaveToday, pendingFieldVisits] = await Promise.all([
+    const [attendances, pendingFieldVisits] = await Promise.all([
       this.prisma.attendance.findMany({
         where: { employeeId: { in: employeeIds }, date, deletedAt: null },
-        select: { status: true, checkOutAt: true },
-      }),
-      this.prisma.leave.count({
-        where: {
-          employeeId: { in: employeeIds },
-          status: LeaveStatus.APPROVED,
-          deletedAt: null,
-          startDate: { lte: date },
-          endDate: { gte: date },
-        },
+        select: { employeeId: true, status: true, checkOutAt: true },
       }),
       this.prisma.fieldVisit.count({
         where: {
@@ -71,6 +62,12 @@ export class ReportsService {
       }),
     ]);
 
+    const leaveInHalves = await this.onLeaveInHalves(
+      date,
+      { id: { in: employeeIds } },
+      attendances,
+    );
+
     const presentToday = attendances.filter(
       (a) => a.status === AttendanceStatus.PRESENT || a.status === AttendanceStatus.LATE,
     ).length;
@@ -80,8 +77,14 @@ export class ReportsService {
     const absentToday = attendances.filter(
       (a) => a.status === AttendanceStatus.ABSENT,
     ).length;
+    // Approved full-day leave is stored as attendance, so it is part of the records.
+    const onLeaveToday =
+      attendances.filter((a) => a.status === AttendanceStatus.LEAVE).length + leaveInHalves.size;
     const checkedOut = attendances.filter((a) => a.checkOutAt !== null).length;
-    const notCheckedIn = Math.max(0, totalAssignedEmployees - attendances.length - onLeaveToday);
+    const notCheckedIn = Math.max(
+      0,
+      totalAssignedEmployees - attendances.length - leaveInHalves.size,
+    );
 
     return {
       date: targetDateStr,
@@ -94,6 +97,32 @@ export class ReportsService {
       checkedOut,
       pendingFieldVisits,
     };
+  }
+
+  /** People without a record that day, because both halves are approved leave. */
+  private async onLeaveInHalves(
+    date: Date,
+    where: Prisma.UserWhereInput,
+    recorded: Array<{ employeeId: string }>,
+  ): Promise<Set<string>> {
+    const halves = await this.prisma.leave.findMany({
+      where: {
+        status: LeaveStatus.APPROVED,
+        isHalfDay: true,
+        startDate: date,
+        deletedAt: null,
+        employee: where,
+      },
+      select: { employeeId: true },
+    });
+    const hasRecord = new Set(recorded.map((r) => r.employeeId));
+    const seen = new Set<string>();
+    const complete = new Set<string>();
+    for (const { employeeId } of halves) {
+      if (seen.has(employeeId) && !hasRecord.has(employeeId)) complete.add(employeeId);
+      seen.add(employeeId);
+    }
+    return complete;
   }
 
   async getDailySummary(dateStr?: string) {
@@ -113,7 +142,7 @@ export class ReportsService {
           deletedAt: null,
           employee: { isActive: true, deletedAt: null, role: Role.EMPLOYEE },
         },
-        select: { status: true, checkOutAt: true, lateMinutes: true },
+        select: { employeeId: true, status: true, checkOutAt: true, lateMinutes: true },
       }),
       this.prisma.leave.count({
         where: {
@@ -124,6 +153,12 @@ export class ReportsService {
       }),
     ]);
 
+    const leaveInHalves = await this.onLeaveInHalves(
+      date,
+      { isActive: true, deletedAt: null, role: Role.EMPLOYEE },
+      attendances,
+    );
+
     const presentToday = attendances.filter(
       (a) =>
         a.status === AttendanceStatus.PRESENT ||
@@ -133,7 +168,9 @@ export class ReportsService {
     const lateToday = attendances.filter(
       (a) => a.status === AttendanceStatus.LATE,
     ).length;
-    const checkedInNow = attendances.filter((a) => a.checkOutAt === null).length;
+    const checkedInNow = attendances.filter(
+      (a) => a.checkOutAt === null && a.status !== AttendanceStatus.LEAVE,
+    ).length;
     const checkedOutToday = attendances.filter((a) => a.checkOutAt !== null).length;
 
     return {
@@ -141,7 +178,7 @@ export class ReportsService {
       totalEmployees,
       presentToday,
       lateToday,
-      absentToday: Math.max(0, totalEmployees - attendances.length),
+      absentToday: Math.max(0, totalEmployees - attendances.length - leaveInHalves.size),
       checkedInNow,
       checkedOutToday,
       pendingLeaves,
@@ -252,8 +289,9 @@ export class ReportsService {
           }),
         ]);
         const attendedIds = new Set(attended.map((a) => a.employeeId));
+        const leaveInHalves = await this.onLeaveInHalves(date, employeeWhere, attended);
         const items = employees
-          .filter((e) => !attendedIds.has(e.id))
+          .filter((e) => !attendedIds.has(e.id) && !leaveInHalves.has(e.id))
           .map((e) => ({
             id: e.id,
             employeeCode: e.employeeCode,
@@ -270,6 +308,7 @@ export class ReportsService {
             date,
             deletedAt: null,
             checkOutAt: null,
+            status: { not: AttendanceStatus.LEAVE },
             employee: employeeWhere,
           },
           orderBy: { checkInAt: 'asc' },
@@ -345,6 +384,7 @@ export class ReportsService {
             type: true,
             startDate: true,
             endDate: true,
+            days: true,
             reason: true,
             status: true,
             employee: {
@@ -364,7 +404,7 @@ export class ReportsService {
             leaveType: r.type,
             startDate: r.startDate,
             endDate: r.endDate,
-            totalDays: Math.max(1, Math.round((r.endDate.getTime() - r.startDate.getTime()) / 86400000) + 1),
+            totalDays: r.days,
             reason: r.reason,
             status: r.status,
           })),

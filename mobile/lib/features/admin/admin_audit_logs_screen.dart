@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_error_mapper.dart';
 import 'admin_repository.dart';
 
 class AdminAuditLogsScreen extends ConsumerStatefulWidget {
@@ -30,7 +31,7 @@ class _AdminAuditLogsScreenState extends ConsumerState<AdminAuditLogsScreen> {
       final list = await ref.read(adminRepositoryProvider).getAuditLogs();
       if (mounted) setState(() => _logs = list);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to load audit logs: $e');
+      if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

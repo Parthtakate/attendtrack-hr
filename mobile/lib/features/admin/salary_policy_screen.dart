@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_error_mapper.dart';
 import '../../core/network/dio_client.dart';
 
 class SalaryPolicyScreen extends ConsumerStatefulWidget {
@@ -55,7 +56,7 @@ class _SalaryPolicyScreenState extends ConsumerState<SalaryPolicyScreen> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to load salary policy: $e');
+      if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -93,7 +94,7 @@ class _SalaryPolicyScreenState extends ConsumerState<SalaryPolicyScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Save failed: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
     } finally {

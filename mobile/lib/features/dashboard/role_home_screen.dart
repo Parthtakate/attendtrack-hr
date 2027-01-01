@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
+import '../../core/network/dio_client.dart';
+import '../../core/services/foreground_location_service.dart';
 import '../attendance/attendance_history_screen.dart';
 import '../attendance/attendance_repository.dart';
 import '../attendance/selfie_attendance_screen.dart';
 import '../location/location_tracking_status_screen.dart';
 import '../auth/auth_repository.dart';
 import '../auth/login_screen.dart';
+import '../leaves/leave_balances_screen.dart';
+import '../leaves/leave_labels.dart';
 import '../leaves/leaves_dashboard_screen.dart';
 import '../location/location_timeline_screen.dart';
 import '../payroll/employee_payslips_screen.dart';
@@ -23,6 +28,7 @@ import '../auth/user_profile_screen.dart';
 import '../field_visits/field_visit_dashboard_screen.dart';
 import '../hr/hr_attendance_overview_screen.dart';
 import '../hr/hr_employee_list_screen.dart';
+import '../hr/hr_missed_check_outs_screen.dart';
 import '../hr/hr_reports_screen.dart';
 import '../holidays/holiday_management_screen.dart';
 import '../notifications/notifications_screen.dart';
@@ -45,6 +51,13 @@ class _RoleHomeScreenState extends ConsumerState<RoleHomeScreen>
     with WidgetsBindingObserver {
   String _attendanceState = 'NOT_CHECKED_IN';
   String? _todayAttendanceId;
+  DateTime _checkInAt = DateTime.now();
+  String? _missedCheckOutDate;
+  String? _halfDayLeave;
+  int _attendanceRequests = 0;
+  bool _isAttendanceScreenOpen = false;
+  bool _isResumingTracking = false;
+  String? _trackingProblem;
 
   bool get _canSelfAttend =>
       widget.user.role == 'EMPLOYEE' ||
@@ -74,19 +87,94 @@ class _RoleHomeScreenState extends ConsumerState<RoleHomeScreen>
   }
 
   Future<void> _loadTodayAttendance() async {
+    final request = ++_attendanceRequests;
     try {
       final data =
           await ref.read(attendanceRepositoryProvider).getTodayState();
-      if (mounted) {
+      // A late reply from before a check-out must not start tracking again.
+      if (mounted && request == _attendanceRequests) {
         setState(() {
           _attendanceState =
               (data['state'] as String?) ?? 'NOT_CHECKED_IN';
           _todayAttendanceId = data['attendanceId'] as String?;
+          // Counted back from now, because the phone's clock can be wrong.
+          _checkInAt = DateTime.now().subtract(
+            Duration(minutes: data['openForMin'] as int? ?? 0),
+          );
+          _missedCheckOutDate = data['missedCheckOutDate'] as String?;
+          _halfDayLeave = data['halfDayLeave'] as String?;
         });
+        await _resumeTracking();
       }
     } catch (_) {
       // Non-blocking; user can still refresh
     }
+  }
+
+  /// Tracking stops when the phone restarts, so it is started again for an open
+  /// shift when the app is opened.
+  Future<void> _resumeTracking() async {
+    final attendanceId = _todayAttendanceId;
+    final checkInAt = _checkInAt;
+    final token = ref.read(accessTokenProvider);
+    if (_isResumingTracking ||
+        _attendanceState != 'CHECKED_IN' ||
+        attendanceId == null ||
+        ForegroundLocationService.isShiftOver(checkInAt) ||
+        token == null ||
+        // The check-in and check-out screen starts and stops tracking itself.
+        _isAttendanceScreenOpen ||
+        // Tried again when the app is back on screen.
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+
+    _isResumingTracking = true;
+    try {
+      if (!await ForegroundLocationService.isTracking(attendanceId)) {
+        if (_trackingProblem == null &&
+            await Geolocator.checkPermission() == LocationPermission.denied) {
+          await Geolocator.requestPermission();
+        }
+        await ForegroundLocationService.start(
+          attendanceId: attendanceId,
+          baseUrl: ref.read(dioClientProvider).options.baseUrl,
+          accessToken: token,
+          deviceId: widget.deviceId,
+          checkInAt: checkInAt,
+        );
+      }
+      _tellOnce(await ForegroundLocationService.recordingProblem());
+      await ForegroundLocationService.updateNotification();
+    } catch (_) {
+      _tellOnce('Checked in, but location tracking could not start.');
+    } finally {
+      _isResumingTracking = false;
+    }
+  }
+
+  /// Closing a permission dialog brings the app back here, so the same problem is
+  /// not told again until it has been solved.
+  void _tellOnce(String? problem) {
+    if (mounted && problem != null && problem != _trackingProblem) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(problem)),
+      );
+    }
+    _trackingProblem = problem;
+  }
+
+  void _openLeave(LeaveView view) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LeavesDashboardScreen(
+          currentUserId: widget.user.id,
+          currentUserRole: widget.user.role,
+          view: view,
+        ),
+      ),
+    );
   }
 
   @override
@@ -100,7 +188,15 @@ class _RoleHomeScreenState extends ConsumerState<RoleHomeScreen>
 
     final hasCheckedIn = _attendanceState == 'CHECKED_IN';
     final hasCheckedOut = _attendanceState == 'CHECKED_OUT';
-    final isIncomplete = _attendanceState == 'INCOMPLETE';
+    final isOnLeave = _attendanceState == 'ON_LEAVE';
+    final missedCheckOutDate = _missedCheckOutDate;
+    final attendanceNotes = [
+      if (_halfDayLeave != null)
+        'Half-day leave today: ${halfDayName(_halfDayLeave).toLowerCase()}.',
+      if (missedCheckOutDate != null)
+        'No check-out on $missedCheckOutDate. '
+            '${isHrOrAdmin ? 'Another HR user or an admin must' : 'HR will'} correct it.',
+    ];
     final todayAttendanceId = _todayAttendanceId;
 
     return Scaffold(
@@ -152,10 +248,12 @@ class _RoleHomeScreenState extends ConsumerState<RoleHomeScreen>
               leading: Icon(
                 hasCheckedOut
                     ? Icons.check_circle
-                    : hasCheckedIn
-                        ? Icons.logout
-                        : Icons.camera_front,
-                color: hasCheckedOut
+                    : isOnLeave
+                        ? Icons.event_busy
+                        : hasCheckedIn
+                            ? Icons.logout
+                            : Icons.camera_front,
+                color: hasCheckedOut || isOnLeave
                     ? Colors.grey
                     : hasCheckedIn
                         ? Colors.red
@@ -164,15 +262,17 @@ class _RoleHomeScreenState extends ConsumerState<RoleHomeScreen>
               title: Text(
                 hasCheckedOut
                     ? 'Checked Out Today'
-                    : isIncomplete
-                        ? 'Attendance Pending HR Correction'
+                    : isOnLeave
+                        ? 'On Leave Today'
                         : hasCheckedIn
                             ? 'Selfie Check-Out'
                             : 'Selfie Check-In',
               ),
-              onTap: (hasCheckedOut || isIncomplete)
+              subtitle: attendanceNotes.isEmpty ? null : Text(attendanceNotes.join('\n')),
+              onTap: (hasCheckedOut || isOnLeave)
                   ? null
                   : () async {
+                      _isAttendanceScreenOpen = true;
                       await Navigator.push(
                         context,
                         MaterialPageRoute(
@@ -185,6 +285,7 @@ class _RoleHomeScreenState extends ConsumerState<RoleHomeScreen>
                           ),
                         ),
                       );
+                      _isAttendanceScreenOpen = false;
                       await _loadTodayAttendance();
                     },
             ),
@@ -195,7 +296,7 @@ class _RoleHomeScreenState extends ConsumerState<RoleHomeScreen>
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => const AttendanceHistoryScreen(),
+                  builder: (_) => AttendanceHistoryScreen(employeeId: user.id),
                 ),
               ),
             ),
@@ -226,16 +327,8 @@ class _RoleHomeScreenState extends ConsumerState<RoleHomeScreen>
             ),
           ListTile(
             leading: const Icon(Icons.event_note, color: Colors.orange),
-            title: const Text('Leave Management'),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => LeavesDashboardScreen(
-                  currentUserId: user.id,
-                  currentUserRole: user.role,
-                ),
-              ),
-            ),
+            title: const Text('My Leave'),
+            onTap: () => _openLeave(LeaveView.own),
           ),
           if (isEmployee)
             ListTile(
@@ -269,6 +362,12 @@ class _RoleHomeScreenState extends ConsumerState<RoleHomeScreen>
                   builder: (_) => const SupervisorTeamAttendanceScreen(),
                 ),
               ),
+            ),
+          if (isSupervisor)
+            ListTile(
+              leading: const Icon(Icons.event_note, color: Colors.orange),
+              title: const Text('Team Leave'),
+              onTap: () => _openLeave(LeaveView.team),
             ),
           if (isHrOrAdmin)
             const Padding(
@@ -308,6 +407,34 @@ class _RoleHomeScreenState extends ConsumerState<RoleHomeScreen>
                 context,
                 MaterialPageRoute(
                   builder: (_) => const HrAttendanceOverviewScreen(),
+                ),
+              ),
+            ),
+          if (isHrOrAdmin)
+            ListTile(
+              leading: const Icon(Icons.edit_calendar, color: Colors.teal),
+              title: const Text('Missed Check-Outs'),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => HrMissedCheckOutsScreen(currentUserId: user.id),
+                ),
+              ),
+            ),
+          if (isHrOrAdmin)
+            ListTile(
+              leading: const Icon(Icons.event_note, color: Colors.orange),
+              title: const Text('Leave Requests'),
+              onTap: () => _openLeave(LeaveView.company),
+            ),
+          if (isHrOrAdmin)
+            ListTile(
+              leading: const Icon(Icons.event_available, color: Colors.orange),
+              title: const Text('Leave Balances'),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => LeaveBalancesScreen(currentUserId: user.id),
                 ),
               ),
             ),

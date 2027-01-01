@@ -19,6 +19,7 @@ mobile/.dart_tool/
 # Backups & database dumps
 backups/
 *.sql
+!backend/prisma/migrations/**/migration.sql
 *.dump
 
 # Logs & OS

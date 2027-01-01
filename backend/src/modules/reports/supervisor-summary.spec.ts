@@ -17,7 +17,7 @@ describe('ReportsService - Supervisor Summary Isolation', () => {
     const mockPrisma = {
       supervisorTeam: { findMany: findManyTeam },
       attendance: { findMany: findManyAttendance },
-      leave: { count: countLeave },
+      leave: { count: countLeave, findMany: jest.fn().mockResolvedValue([]) },
       fieldVisit: { count: countVisits },
     } as any;
 

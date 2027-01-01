@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_error_mapper.dart';
 import '../../core/network/dio_client.dart';
 import '../field_visits/field_visit_location_picker_screen.dart';
 import '../field_visits/field_visit_models.dart';
@@ -43,7 +44,7 @@ class _OfficeLocationsScreenState extends ConsumerState<OfficeLocationsScreen> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to load office locations: $e');
+      if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -92,7 +93,7 @@ class _OfficeLocationsScreenState extends ConsumerState<OfficeLocationsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to update office: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
     }
@@ -235,7 +236,7 @@ class _OfficeLocationsScreenState extends ConsumerState<OfficeLocationsScreen> {
                   }
                   if (ctx.mounted) Navigator.pop(ctx, true);
                 } catch (e) {
-                  setLocal(() => formError = 'Save failed: $e');
+                  setLocal(() => formError = ApiErrorMapper.toFriendlyMessage(e));
                 }
               },
               child: const Text('Save'),

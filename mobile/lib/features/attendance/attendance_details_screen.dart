@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../shared/ist_time.dart';
 import '../../shared/widgets/status_badge.dart';
 
 class AttendanceDetailsScreen extends StatelessWidget {
@@ -33,7 +34,7 @@ class AttendanceDetailsScreen extends StatelessWidget {
                   leading: const Icon(Icons.login, color: Colors.green),
                   title: const Text('Check-In'),
                   subtitle: Text(
-                    'Time: ${checkInAt ?? '--'}\n'
+                    'Time: ${formatIstDateTime(checkInAt)}\n'
                     'GPS: ${record['checkInLat']}, ${record['checkInLng']}',
                   ),
                 ),
@@ -43,7 +44,7 @@ class AttendanceDetailsScreen extends StatelessWidget {
                   title: const Text('Check-Out'),
                   subtitle: Text(
                     checkOutAt != null
-                        ? 'Time: $checkOutAt\nGPS: ${record['checkOutLat']}, ${record['checkOutLng']}'
+                        ? 'Time: ${formatIstDateTime(checkOutAt)}\nGPS: ${record['checkOutLat']}, ${record['checkOutLng']}'
                         : 'Not checked out yet',
                   ),
                 ),

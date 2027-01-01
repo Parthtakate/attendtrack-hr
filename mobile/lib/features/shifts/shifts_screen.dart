@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_error_mapper.dart';
 import '../../core/network/dio_client.dart';
 
 class ShiftsScreen extends ConsumerStatefulWidget {
@@ -37,7 +38,7 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
           .cast<Map<String, dynamic>>();
       if (mounted) setState(() => _items = list);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to load shifts: $e');
+      if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -161,7 +162,7 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Shift save failed: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
     }
@@ -201,7 +202,7 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to deactivate shift: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
     }
@@ -220,7 +221,7 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to load employees: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
       return;
@@ -319,7 +320,7 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Assignment failed: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
     }

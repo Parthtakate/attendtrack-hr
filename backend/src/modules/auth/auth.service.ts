@@ -6,6 +6,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
+import { createHash } from 'crypto';
 import { ulid } from 'ulid';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LoginDto, RefreshTokenDto } from './dto/auth.dto';
@@ -87,7 +88,7 @@ export class AuthService {
     let payload: { sub: string; deviceId?: string };
     try {
       payload = this.jwtService.verify(dto.refreshToken, {
-        secret: this.configService.get<string>('JWT_REFRESH_SECRET') ?? 'dev-refresh-secret',
+        secret: this.configService.getOrThrow<string>('JWT_REFRESH_SECRET'),
       });
     } catch {
       throw new UnauthorizedException('Invalid or expired refresh token');
@@ -97,42 +98,28 @@ export class AuthService {
       throw new UnauthorizedException('Device mismatch');
     }
 
-    const storedTokens = await this.prisma.refreshToken.findMany({
-      where: {
-        userId: payload.sub,
-        deviceId: dto.deviceId,
-        revokedAt: null,
-        expiresAt: { gt: new Date() },
-      },
-    });
-
-    let matchedTokenId: string | null = null;
-    for (const t of storedTokens) {
-      const isMatch = await bcrypt.compare(dto.refreshToken, t.tokenHash);
-      if (isMatch) {
-        matchedTokenId = t.id;
-        break;
-      }
-    }
-
-    if (!matchedTokenId) {
-      throw new UnauthorizedException('Refresh token revoked or not found');
-    }
-
     const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user || user.deletedAt || !user.isActive) {
       throw new UnauthorizedException('User inactive');
     }
 
-    if (user.deviceId !== dto.deviceId) {
-      throw new UnauthorizedException('Device binding mismatch or reset. Please log in again.');
-    }
+    // Login no longer binds users to one device, so user.deviceId is not checked here.
+    // The session itself stays tied to its device by the token check above and the lookup below.
 
-    // Rotate: revoke old token and issue new pair
-    await this.prisma.refreshToken.update({
-      where: { id: matchedTokenId },
+    // Rotate: use up the old token in a single update, so it works once even if sent twice at the same time
+    const { count } = await this.prisma.refreshToken.updateMany({
+      where: {
+        userId: user.id,
+        deviceId: dto.deviceId,
+        tokenHash: this.hashRefreshToken(dto.refreshToken),
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
       data: { revokedAt: new Date() },
     });
+    if (count !== 1) {
+      throw new UnauthorizedException('Refresh token revoked or not found');
+    }
 
     return this.issueTokens(user.id, user.phone, user.role, dto.deviceId);
   }
@@ -208,20 +195,20 @@ export class AuthService {
     const accessToken = this.jwtService.sign(
       { sub: userId, phone, role, deviceId },
       {
-        secret: this.configService.get<string>('JWT_ACCESS_SECRET') ?? 'dev-access-secret',
+        secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
         expiresIn: this.configService.get<string>('JWT_ACCESS_EXPIRY') ?? '15m',
       },
     );
 
     const refreshToken = this.jwtService.sign(
-      { sub: userId, deviceId },
+      { sub: userId, deviceId, jti: ulid() },
       {
-        secret: this.configService.get<string>('JWT_REFRESH_SECRET') ?? 'dev-refresh-secret',
+        secret: this.configService.getOrThrow<string>('JWT_REFRESH_SECRET'),
         expiresIn: this.configService.get<string>('JWT_REFRESH_EXPIRY') ?? '7d',
       },
     );
 
-    const tokenHash = await bcrypt.hash(refreshToken, 10);
+    const tokenHash = this.hashRefreshToken(refreshToken);
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
     await this.prisma.refreshToken.create({
@@ -235,5 +222,10 @@ export class AuthService {
     });
 
     return { accessToken, refreshToken };
+  }
+
+  // Not bcrypt: it only reads the first 72 bytes, which are the same in all of a user's tokens.
+  private hashRefreshToken(refreshToken: string): string {
+    return createHash('sha256').update(refreshToken).digest('hex');
   }
 }

@@ -3,8 +3,15 @@ import * as bcrypt from 'bcrypt';
 import { ulid } from 'ulid';
 
 async function main(): Promise<void> {
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('Refusing to run dev seed in production');
+  // The passwords below are known to everyone with the source code.
+  const { hostname } = new URL(process.env.DATABASE_URL ?? 'missing:');
+  if (
+    process.env.NODE_ENV !== 'development' ||
+    !['localhost', '127.0.0.1', '[::1]'].includes(hostname)
+  ) {
+    throw new Error(
+      'The dev seed only runs with NODE_ENV=development and a database on this computer',
+    );
   }
 
   const prisma = new PrismaClient();

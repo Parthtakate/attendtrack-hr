@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_error_mapper.dart';
 import 'holidays_repository.dart';
 
 class HolidayManagementScreen extends ConsumerStatefulWidget {
@@ -58,7 +59,7 @@ class _HolidayManagementScreenState extends ConsumerState<HolidayManagementScree
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to load holidays: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
     } finally {
@@ -79,7 +80,7 @@ class _HolidayManagementScreenState extends ConsumerState<HolidayManagementScree
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to load working days: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
     }
@@ -108,7 +109,7 @@ class _HolidayManagementScreenState extends ConsumerState<HolidayManagementScree
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to save configuration: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
     }
@@ -217,7 +218,7 @@ class _HolidayManagementScreenState extends ConsumerState<HolidayManagementScree
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to save holiday: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
     }
@@ -230,7 +231,7 @@ class _HolidayManagementScreenState extends ConsumerState<HolidayManagementScree
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to deactivate holiday: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
     }

@@ -13,7 +13,7 @@ import { AuthUser } from '../../common/decorators/current-user.decorator';
 describe('LocationService', () => {
   let service: LocationService;
   let prisma: {
-    attendance: { findUnique: jest.Mock; findMany: jest.Mock };
+    attendance: { findUnique: jest.Mock; update: jest.Mock };
     locationPing: { findFirst: jest.Mock; create: jest.Mock };
     supervisorTeam: { findFirst: jest.Mock };
     idempotencyKey: { findUnique: jest.Mock; create: jest.Mock };
@@ -37,7 +37,7 @@ describe('LocationService', () => {
 
   beforeEach(() => {
     prisma = {
-      attendance: { findUnique: jest.fn(), findMany: jest.fn() },
+      attendance: { findUnique: jest.fn(), update: jest.fn() },
       locationPing: { findFirst: jest.fn(), create: jest.fn() },
       supervisorTeam: { findFirst: jest.fn() },
       idempotencyKey: { findUnique: jest.fn(), create: jest.fn() },
@@ -57,6 +57,8 @@ describe('LocationService', () => {
     prisma.attendance.findUnique.mockResolvedValue({
       id: 'att-1',
       employeeId: 'emp-1',
+      status: 'PRESENT',
+      checkInAt: new Date(),
       checkOutAt: null,
       deletedAt: null,
     });
@@ -69,6 +71,10 @@ describe('LocationService', () => {
     const res = await service.ping(employee, baseDto, 'idem-loc-1');
     expect(res).toMatchObject({ id: 'ping-1', skipped: false });
     expect(prisma.locationPing.create).toHaveBeenCalledTimes(1);
+    expect(prisma.attendance.update).toHaveBeenCalledWith({
+      where: { id: 'att-1' },
+      data: { lastLocationAt: expect.any(Date), locationAlertAt: null },
+    });
   });
 
   it('should reject ping when GPS accuracy > 100m', async () => {
@@ -89,6 +95,7 @@ describe('LocationService', () => {
     prisma.attendance.findUnique.mockResolvedValue({
       id: 'att-1',
       employeeId: 'emp-2',
+      checkInAt: new Date(),
       checkOutAt: null,
       deletedAt: null,
     });
@@ -102,6 +109,8 @@ describe('LocationService', () => {
     prisma.attendance.findUnique.mockResolvedValue({
       id: 'att-1',
       employeeId: 'emp-1',
+      status: 'PRESENT',
+      checkInAt: new Date(),
       checkOutAt: new Date(),
       deletedAt: null,
     });
@@ -109,12 +118,39 @@ describe('LocationService', () => {
     await expect(service.ping(employee, baseDto)).rejects.toThrow(
       ConflictException,
     );
+    expect(prisma.attendance.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [15 * 60 + 59, true],
+    [16 * 60 + 1, false],
+  ])('should handle a ping %i minutes after check-in (accepted: %s)', async (minutes, accepted) => {
+    prisma.attendance.findUnique.mockResolvedValue({
+      id: 'att-1',
+      employeeId: 'emp-1',
+      status: 'PRESENT',
+      checkInAt: new Date(Date.now() - minutes * 60000),
+      checkOutAt: null,
+      deletedAt: null,
+    });
+    prisma.locationPing.create.mockResolvedValue({ id: 'ping-1', serverAt: new Date() });
+
+    const ping = service.ping(employee, baseDto);
+    if (accepted) {
+      await expect(ping).resolves.toMatchObject({ skipped: false });
+    } else {
+      await expect(ping).rejects.toMatchObject({ response: { code: 'SHIFT_OVER' } });
+      expect(prisma.locationPing.create).not.toHaveBeenCalled();
+      expect(prisma.attendance.update).not.toHaveBeenCalled();
+    }
   });
 
   it('should skip storing ping if distance < 50m from previous point', async () => {
     prisma.attendance.findUnique.mockResolvedValue({
       id: 'att-1',
       employeeId: 'emp-1',
+      status: 'PRESENT',
+      checkInAt: new Date(),
       checkOutAt: null,
       deletedAt: null,
     });
@@ -127,6 +163,11 @@ describe('LocationService', () => {
     const res = await service.ping(employee, baseDto);
     expect(res).toMatchObject({ skipped: true, reason: 'DUPLICATE_DISTANCE' });
     expect(prisma.locationPing.create).not.toHaveBeenCalled();
+    // The phone is still sending, so this is not a missing location.
+    expect(prisma.attendance.update).toHaveBeenCalledWith({
+      where: { id: 'att-1' },
+      data: { lastLocationAt: expect.any(Date), locationAlertAt: null },
+    });
   });
 
   it('should return cached response for duplicate idempotency key', async () => {
@@ -138,29 +179,11 @@ describe('LocationService', () => {
     expect(prisma.attendance.findUnique).not.toHaveBeenCalled();
   });
 
-  it('should detect stale active attendances with no ping for >= 90 minutes', async () => {
-    const now = new Date('2026-12-19T15:00:00.000Z');
-    prisma.attendance.findMany.mockResolvedValue([
-      {
-        id: 'att-1',
-        employeeId: 'emp-1',
-        locationPings: [{ serverAt: new Date('2026-12-19T13:00:00.000Z') }],
-      },
-      {
-        id: 'att-2',
-        employeeId: 'emp-2',
-        locationPings: [{ serverAt: new Date('2026-12-19T14:30:00.000Z') }],
-      },
-    ]);
-
-    const stale = await service.findStaleActiveAttendances(now);
-    expect(stale).toEqual(['emp-1']);
-  });
-
   it('should return chronologically sorted timeline with distance and signed URLs', async () => {
     prisma.attendance.findUnique.mockResolvedValue({
       id: 'att-1',
       employeeId: 'emp-1',
+      status: 'PRESENT',
       checkInAt: new Date('2026-12-19T04:00:00.000Z'),
       checkInLat: 19.076,
       checkInLng: 72.8777,

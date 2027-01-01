@@ -35,6 +35,7 @@ class PickedLocation {
 class OfflineVisitAction {
   OfflineVisitAction({
     required this.id,
+    this.userId,
     required this.visitId,
     required this.status,
     this.remarks,
@@ -51,6 +52,7 @@ class OfflineVisitAction {
   });
 
   final String id;
+  final String? userId;
   final String visitId;
   final String status;
   final String? remarks;
@@ -62,11 +64,18 @@ class OfflineVisitAction {
   final String idempotencyKey;
   final bool gpsUnavailable;
   final String? gpsFailureReason;
+
+  /// PENDING_SYNC, SYNC_FAILED (tried, will be tried again), SYNCED or
+  /// REFUSED (the API said no, so it is not sent again).
   String syncStatus;
   String? lastError;
 
+  bool get isPending =>
+      syncStatus == 'PENDING_SYNC' || syncStatus == 'SYNC_FAILED';
+
   Map<String, dynamic> toMap() => {
         'id': id,
+        'user_id': userId,
         'visit_id': visitId,
         'status': status,
         'remarks': remarks,
@@ -85,6 +94,7 @@ class OfflineVisitAction {
   factory OfflineVisitAction.fromMap(Map<String, dynamic> m) =>
       OfflineVisitAction(
         id: m['id'] as String,
+        userId: m['user_id'] as String?,
         visitId: m['visit_id'] as String,
         status: m['status'] as String,
         remarks: m['remarks'] as String?,

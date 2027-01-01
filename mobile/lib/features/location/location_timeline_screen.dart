@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
+import '../../core/network/api_error_mapper.dart';
 import '../../core/network/dio_client.dart';
 import 'location_timeline_repository.dart';
 
@@ -70,7 +71,7 @@ class _LocationTimelineScreenState
       setState(() => _timeline = data);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Failed to load timeline: $e');
+      setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -91,7 +92,7 @@ class _LocationTimelineScreenState
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to load employees: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
       return;
@@ -340,7 +341,7 @@ class _TimelineMapCanvasState extends State<_TimelineMapCanvas> {
                 errorTileCallback: (tile, error, stackTrace) {
                   debugPrint('OSM tile error (${tile.coordinates}): $error');
                   if (mounted && _tileError == null) {
-                    setState(() => _tileError = 'Map tiles unavailable: $error');
+                    setState(() => _tileError = 'Some of the map could not be loaded.');
                   }
                 },
               ),

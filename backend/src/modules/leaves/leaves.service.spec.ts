@@ -1,192 +1,173 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-} from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { AttendanceStatus, LeaveStatus, LeaveType, Role } from '@prisma/client';
 import { LeavesService } from './leaves.service';
+import { LeaveBalancesService } from './leave-balances.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { FcmService } from '../../common/notifications/fcm.service';
+import { HolidaysService } from '../holidays/holidays.service';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 
-describe('LeavesService', () => {
-  let service: LeavesService;
-  let prisma: {
-    leave: { findFirst: jest.Mock; findUnique: jest.Mock; findMany: jest.Mock; count: jest.Mock };
-    leaveBalance: { findMany: jest.Mock };
-    supervisorTeam: { findMany: jest.Mock; findFirst: jest.Mock };
-    user: { findMany: jest.Mock; findUnique: jest.Mock };
-    idempotencyKey: { findUnique: jest.Mock };
-    $transaction: jest.Mock;
-  };
-  let fcmService: { sendToTokens: jest.Mock };
+const day = (key: string) => new Date(`${key}T00:00:00.000Z`);
 
+/** The rules that can be checked without a database; the rest is in test/leaves.int-spec.ts. */
+describe('LeavesService', () => {
   const employee: AuthUser = { userId: 'emp-1', phone: '+919876543210', role: Role.EMPLOYEE };
   const hr: AuthUser = { userId: 'hr-1', phone: '+919876543212', role: Role.HR };
   const supervisor: AuthUser = { userId: 'sup-1', phone: '+919876543211', role: Role.SUPERVISOR };
 
-  beforeEach(() => {
-    prisma = {
-      leave: { findFirst: jest.fn(), findUnique: jest.fn(), findMany: jest.fn(), count: jest.fn() },
-      leaveBalance: { findMany: jest.fn() },
-      supervisorTeam: { findMany: jest.fn(), findFirst: jest.fn() },
-      user: { findMany: jest.fn().mockResolvedValue([{ fcmToken: 'hr-tok-1' }]), findUnique: jest.fn().mockResolvedValue({ fcmToken: 'emp-tok-1' }) },
-      idempotencyKey: { findUnique: jest.fn().mockResolvedValue(null) },
+  const pending = {
+    id: 'lv-1',
+    employeeId: 'emp-1',
+    type: LeaveType.CASUAL,
+    // A Saturday to a Monday.
+    startDate: day('2026-12-19'),
+    endDate: day('2026-12-21'),
+    isHalfDay: false,
+    halfDaySession: null,
+    days: 2,
+    countedDates: ['2026-12-19', '2026-12-21'],
+    status: LeaveStatus.PENDING as LeaveStatus,
+    deletedAt: null,
+  };
+
+  const setUp = (leave: object = pending, balance: object | null = { totalAllowed: 6, used: 1 }) => {
+    const row = balance && { employeeId: 'emp-1', leaveType: LeaveType.CASUAL, ...balance };
+    const prisma = {
+      $queryRaw: jest.fn().mockResolvedValue([
+        { id: 'emp-1', isActive: true },
+        { id: 'hr-1', isActive: true },
+      ]),
       $transaction: jest.fn(),
+      leave: {
+        findUnique: jest.fn().mockResolvedValue(leave),
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+        create: jest.fn(({ data }) => Promise.resolve(data)),
+        update: jest.fn(({ data }) => Promise.resolve({ ...leave, ...data })),
+      },
+      leaveBalance: {
+        findMany: jest.fn().mockResolvedValue(row ? [row] : []),
+        update: jest.fn(),
+      },
+      attendance: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+        upsert: jest.fn(),
+        updateMany: jest.fn(),
+      },
+      auditLog: { create: jest.fn() },
+      payrollBatch: { findMany: jest.fn().mockResolvedValue([]) },
+      user: { findMany: jest.fn().mockResolvedValue([{ fcmToken: 'tok-1' }]) },
+      idempotencyKey: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn() },
     };
-    fcmService = { sendToTokens: jest.fn().mockResolvedValue(undefined) };
-    service = new LeavesService(
+    prisma.$transaction.mockImplementation((work) => work(prisma));
+    const fcm = { sendToTokens: jest.fn().mockResolvedValue(undefined) };
+    const holidays = {
+      getMonthWorkingDays: jest.fn().mockResolvedValue({ nonWorkingDates: ['2026-12-20'] }),
+    };
+    const service = new LeavesService(
       prisma as unknown as PrismaService,
-      fcmService as unknown as FcmService,
+      fcm as unknown as FcmService,
+      holidays as unknown as HolidaysService,
+      new LeaveBalancesService(prisma as unknown as PrismaService),
     );
-  });
+    return { service, prisma, fcm };
+  };
 
-  it('should submit leave and notify HR via FCM', async () => {
-    prisma.leave.findFirst.mockResolvedValue(null);
-    prisma.$transaction.mockImplementation(async (cb) =>
-      cb({
-        leave: { create: jest.fn().mockResolvedValue({ id: 'lv-1', status: LeaveStatus.PENDING }) },
-        auditLog: { create: jest.fn() },
-        idempotencyKey: { create: jest.fn() },
-      }),
-    );
+  const request = {
+    type: LeaveType.CASUAL,
+    startDate: '2026-12-19',
+    endDate: '2026-12-21',
+    isHalfDay: false,
+    reason: 'Family function',
+  };
 
-    const res = await service.apply(
-      employee,
-      { type: LeaveType.CASUAL, startDate: '2026-12-20', endDate: '2026-12-21', isHalfDay: false },
-      'idem-lv-1',
-    );
-    expect(res).toMatchObject({ id: 'lv-1', status: LeaveStatus.PENDING });
-    expect(fcmService.sendToTokens).toHaveBeenCalledWith(
-      ['hr-tok-1'],
+  it('saves a request without the Sunday and tells HR without naming the kind of leave', async () => {
+    const { service, fcm } = setUp();
+    const leave = await service.apply(employee, request, 'key-1');
+    expect(leave).toMatchObject({ status: LeaveStatus.PENDING, days: 2 });
+    expect(fcm.sendToTokens).toHaveBeenCalledWith(
+      ['tok-1'],
       'New Leave Request',
-      expect.any(String),
-      { leaveId: 'lv-1' },
+      expect.not.stringMatching(/casual/i),
+      { leaveId: leave.id },
     );
   });
 
-  it('should reject half-day leave spanning multiple dates', async () => {
-    await expect(
-      service.apply(employee, {
-        type: LeaveType.SICK,
-        startDate: '2026-12-20',
-        endDate: '2026-12-21',
-        isHalfDay: true,
-      }),
-    ).rejects.toThrow(BadRequestException);
+  it('keeps the request when the push message fails', async () => {
+    const { service, fcm } = setUp();
+    fcm.sendToTokens.mockRejectedValue(new Error('offline'));
+    await expect(service.apply(employee, request)).resolves.toMatchObject({ days: 2 });
   });
 
-  it('should reject overlapping leave requests', async () => {
-    prisma.leave.findFirst.mockResolvedValue({ id: 'lv-existing' });
-
-    await expect(
-      service.apply(employee, {
-        type: LeaveType.CASUAL,
-        startDate: '2026-12-20',
-        endDate: '2026-12-20',
-        isHalfDay: false,
-      }),
-    ).rejects.toThrow(ConflictException);
+  it('charges working days and marks only them as leave when approving', async () => {
+    const { service, prisma } = setUp();
+    const leave = await service.approve(hr, 'lv-1', {});
+    expect(leave.status).toBe(LeaveStatus.APPROVED);
+    expect(prisma.leaveBalance.update).toHaveBeenCalledTimes(1);
+    expect(prisma.leaveBalance.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { used: { increment: 2 } } }),
+    );
+    expect(prisma.attendance.upsert).toHaveBeenCalledTimes(2);
   });
 
-  it('should approve paid leave, increment balance, update attendance to LEAVE, and notify employee', async () => {
-    prisma.leave.findUnique.mockResolvedValue({
-      id: 'lv-1',
-      employeeId: 'emp-1',
-      type: LeaveType.CASUAL,
-      startDate: new Date('2026-12-20T00:00:00.000Z'),
-      endDate: new Date('2026-12-21T00:00:00.000Z'),
-      isHalfDay: false,
-      status: LeaveStatus.PENDING,
-      deletedAt: null,
+  it('charges 0.5 for a half day and leaves attendance alone', async () => {
+    const { service, prisma } = setUp({
+      ...pending,
+      endDate: pending.startDate,
+      isHalfDay: true,
+      halfDaySession: 'FIRST_HALF',
     });
-
-    const upsertBalance = jest.fn();
-    const upsertAttendance = jest.fn();
-    prisma.$transaction.mockImplementation(async (cb) =>
-      cb({
-        leave: { update: jest.fn().mockResolvedValue({ id: 'lv-1', status: LeaveStatus.APPROVED }) },
-        leaveBalance: { upsert: upsertBalance },
-        attendance: { upsert: upsertAttendance },
-        auditLog: { create: jest.fn() },
-      }),
+    await service.approve(hr, 'lv-1', {});
+    expect(prisma.leaveBalance.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { used: { increment: 0.5 } } }),
     );
-
-    const res = await service.approve(hr, 'lv-1', { reviewNote: 'Approved' });
-    expect(res.status).toBe(LeaveStatus.APPROVED);
-    expect(upsertBalance).toHaveBeenCalledTimes(1);
-    expect(upsertAttendance).toHaveBeenCalledTimes(2);
-    expect(fcmService.sendToTokens).toHaveBeenCalledWith(
-      ['emp-tok-1'],
-      'Leave Approved',
-      expect.any(String),
-      { leaveId: 'lv-1' },
-    );
+    expect(prisma.attendance.upsert).not.toHaveBeenCalled();
   });
 
-  it('should not touch leave_balances when approving UNPAID leave', async () => {
-    prisma.leave.findUnique.mockResolvedValue({
-      id: 'lv-unpaid',
-      employeeId: 'emp-1',
-      type: LeaveType.UNPAID,
-      startDate: new Date('2026-12-22T00:00:00.000Z'),
-      endDate: new Date('2026-12-22T00:00:00.000Z'),
-      isHalfDay: false,
-      status: LeaveStatus.PENDING,
-      deletedAt: null,
-    });
-
-    const upsertBalance = jest.fn();
-    prisma.$transaction.mockImplementation(async (cb) =>
-      cb({
-        leave: { update: jest.fn().mockResolvedValue({ id: 'lv-unpaid', status: LeaveStatus.APPROVED }) },
-        leaveBalance: { upsert: upsertBalance },
-        attendance: { upsert: jest.fn() },
-        auditLog: { create: jest.fn() },
-      }),
-    );
-
-    await service.approve(hr, 'lv-unpaid', {});
-    expect(upsertBalance).not.toHaveBeenCalled();
+  it('never touches a balance for unpaid leave', async () => {
+    const { service, prisma } = setUp({ ...pending, type: LeaveType.UNPAID }, null);
+    await service.approve(hr, 'lv-1', {});
+    expect(prisma.leaveBalance.update).not.toHaveBeenCalled();
   });
 
-  it('should reverse balance and revert attendance status when rejecting an approved leave', async () => {
-    prisma.leave.findUnique.mockResolvedValue({
-      id: 'lv-1',
-      employeeId: 'emp-1',
-      type: LeaveType.EARNED,
-      startDate: new Date('2026-12-20T00:00:00.000Z'),
-      endDate: new Date('2026-12-20T00:00:00.000Z'),
-      isHalfDay: false,
-      status: LeaveStatus.APPROVED,
-      deletedAt: null,
-    });
-
-    const updateManyBalance = jest.fn();
-    const updateManyAttendance = jest.fn();
-    prisma.$transaction.mockImplementation(async (cb) =>
-      cb({
-        leave: { update: jest.fn().mockResolvedValue({ id: 'lv-1', status: LeaveStatus.REJECTED }) },
-        leaveBalance: { updateMany: updateManyBalance },
-        attendance: { updateMany: updateManyAttendance },
-        auditLog: { create: jest.fn() },
-      }),
-    );
-
-    const res = await service.reject(hr, 'lv-1', { reviewNote: 'Cancelled' });
-    expect(res.status).toBe(LeaveStatus.REJECTED);
-    expect(updateManyBalance).toHaveBeenCalledTimes(1);
-    expect(updateManyAttendance).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: { status: AttendanceStatus.ABSENT },
-      }),
-    );
+  it('refuses to approve more days than are left', async () => {
+    const { service, prisma } = setUp(pending, { totalAllowed: 6, used: 5 });
+    await expect(service.approve(hr, 'lv-1', {})).rejects.toThrow('Needed: 2, left: 1');
+    expect(prisma.leave.update).not.toHaveBeenCalled();
   });
 
-  it('should forbid supervisor from viewing unassigned employee leave balances', async () => {
-    prisma.supervisorTeam.findFirst.mockResolvedValue(null);
-    await expect(service.getBalances(supervisor, 'emp-99', 2026)).rejects.toThrow(
+  it('refuses decisions about own leave and by a supervisor', async () => {
+    const { service, prisma } = setUp({ ...pending, employeeId: 'hr-1' });
+    await expect(service.approve(hr, 'lv-1', {})).rejects.toThrow(ForbiddenException);
+    await expect(service.reject(hr, 'lv-1', { reviewNote: 'x' })).rejects.toThrow(ForbiddenException);
+    await expect(service.approve(supervisor, 'lv-1', {})).rejects.toThrow(ForbiddenException);
+    await expect(service.cancel(supervisor, 'lv-1', { reason: 'x' })).rejects.toThrow(
       ForbiddenException,
     );
+    expect(prisma.leave.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects only requests that still wait', async () => {
+    const { service, prisma } = setUp({ ...pending, status: LeaveStatus.APPROVED });
+    await expect(service.reject(hr, 'lv-1', { reviewNote: 'x' })).rejects.toThrow(ConflictException);
+    expect(prisma.leaveBalance.update).not.toHaveBeenCalled();
+  });
+
+  it('gives days back and does not mark them absent when HR cancels approved leave', async () => {
+    const { service, prisma } = setUp({ ...pending, status: LeaveStatus.APPROVED });
+    prisma.payrollBatch.findMany.mockResolvedValue([{ year: 2026, month: 12 }]);
+    const leave = await service.cancel(hr, 'lv-1', { reason: 'Not needed' });
+    expect(leave).toMatchObject({
+      status: LeaveStatus.CANCELLED,
+      finalizedPayrollMonths: ['2026-12'],
+    });
+    expect(prisma.leaveBalance.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { used: { increment: -2 } } }),
+    );
+    expect(prisma.attendance.updateMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({ deviceId: 'SYSTEM', status: AttendanceStatus.LEAVE }),
+      data: { deletedAt: expect.any(Date) },
+    });
   });
 });

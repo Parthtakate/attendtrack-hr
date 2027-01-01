@@ -36,7 +36,15 @@ class EmployeesRepository {
     return res.data?['data'] as Map<String, dynamic>? ?? {};
   }
 
-  Future<void> updateEmployee(String id, Map<String, dynamic> payload) async {
-    await _dio.patch<void>('/employees/$id', data: payload);
+  /// The result names the months whose payroll is already finalized.
+  Future<Map<String, dynamic>> updateEmployee(
+    String id,
+    Map<String, dynamic> payload,
+  ) async {
+    final res = await _dio.patch<Map<String, dynamic>>(
+      '/employees/$id',
+      data: payload,
+    );
+    return res.data?['data'] as Map<String, dynamic>? ?? {};
   }
 }

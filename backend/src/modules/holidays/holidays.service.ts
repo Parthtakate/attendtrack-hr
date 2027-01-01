@@ -427,8 +427,16 @@ export class HolidaysService {
    * ONLY when explicitly selected via observedHolidayDates. disabledHolidayDates
    * always takes precedence. A date is excluded at most once (deduped by date).
    */
-  async getMonthWorkingDays(year: number, month: number) {
-    const config = await this.getConfig();
+  /**
+   * Weekly offs and the state have no start date. `used` keeps the ones that a finalized
+   * payroll was made with, so that a later change does not reach back into that month.
+   */
+  async getMonthWorkingDays(
+    year: number,
+    month: number,
+    used?: Pick<WorkingDayBreakdown, 'weeklyOffs' | 'stateCode'>,
+  ) {
+    const config = { ...(await this.getConfig()), ...used };
     const firstDay = new Date(Date.UTC(year, month - 1, 1));
     const lastDay = new Date(Date.UTC(year, month, 0));
     const calendarDays = lastDay.getUTCDate();

@@ -1,5 +1,7 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_error_mapper.dart';
 import '../../core/network/dio_client.dart';
 
 class ForgotPasswordScreen extends ConsumerStatefulWidget {
@@ -41,7 +43,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         );
       }
     } catch (e) {
-      if (mounted) setState(() => _message = 'Request failed: $e');
+      if (mounted) setState(() => _message = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -121,7 +123,12 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Reset failed: $e');
+      if (!mounted) return;
+      // Only an Admin may reset a password, so 401 here is not an expired session.
+      final notAllowed = e is DioException && e.response?.statusCode == 401;
+      setState(() => _error = notAllowed
+          ? 'Please ask your Admin to reset your password.'
+          : ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }

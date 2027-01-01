@@ -33,6 +33,12 @@ enum LeaveStatus {
   PENDING
   APPROVED
   REJECTED
+  CANCELLED
+}
+
+enum HalfDaySession {
+  FIRST_HALF
+  SECOND_HALF
 }
 
 enum SalaryType {
@@ -56,6 +62,8 @@ model User {
   id              String    @id
   employeeCode    String?   @unique
   name            String
+  /// The name in English letters for payroll, entered by an admin or HR. Never guessed.
+  englishName     String?
   phone           String    @unique
   passwordHash    String
   role            Role      @default(EMPLOYEE)
@@ -74,15 +82,16 @@ model User {
   deletedAt       DateTime?
 
   refreshTokens      RefreshToken[]
-  supervisedTeams    SupervisorTeam[] @relation("SupervisorRelation")
-  memberOfTeams      SupervisorTeam[] @relation("EmployeeRelation")
+  supervisedTeams    SupervisorTeam[]  @relation("SupervisorRelation")
+  memberOfTeams      SupervisorTeam[]  @relation("EmployeeRelation")
   attendances        Attendance[]
   locationPings      LocationPing[]
-  leaves             Leave[]          @relation("EmployeeLeaves")
-  reviewedLeaves     Leave[]          @relation("ReviewerLeaves")
+  leaves             Leave[]           @relation("EmployeeLeaves")
+  reviewedLeaves     Leave[]           @relation("ReviewerLeaves")
+  cancelledLeaves    Leave[]           @relation("CancellerLeaves")
   leaveBalances      LeaveBalance[]
-  salaryConfigs      SalaryConfig[]   @relation("EmployeeSalary")
-  createdSalaries    SalaryConfig[]   @relation("SalaryCreator")
+  salaryConfigs      SalaryConfig[]    @relation("EmployeeSalary")
+  createdSalaries    SalaryConfig[]    @relation("SalaryCreator")
   payrollBatches     PayrollBatch[]
   payrollSnapshots   PayrollSnapshot[]
   auditLogs          AuditLog[]
@@ -125,28 +134,32 @@ model SupervisorTeam {
 }
 
 model Attendance {
-  id              String           @id
-  employeeId      String
-  date            DateTime         @db.Date
-  checkInAt       DateTime
-  checkOutAt      DateTime?
-  checkInLat      Decimal          @db.Decimal(10, 7)
-  checkInLng      Decimal          @db.Decimal(10, 7)
-  checkOutLat     Decimal?         @db.Decimal(10, 7)
-  checkOutLng     Decimal?         @db.Decimal(10, 7)
-  checkInSelfie   String
-  checkOutSelfie  String?
-  deviceId        String
-  fraudFlags      Json             @default("{}")
-  status          AttendanceStatus @default(PRESENT)
-  workDurationMin Int?
-  lateMinutes     Int              @default(0)
+  id               String           @id
+  employeeId       String
+  date             DateTime         @db.Date
+  checkInAt        DateTime
+  checkOutAt       DateTime?
+  checkInLat       Decimal          @db.Decimal(10, 7)
+  checkInLng       Decimal          @db.Decimal(10, 7)
+  checkOutLat      Decimal?         @db.Decimal(10, 7)
+  checkOutLng      Decimal?         @db.Decimal(10, 7)
+  checkInSelfie    String
+  checkOutSelfie   String?
+  deviceId         String
+  fraudFlags       Json             @default("{}")
+  status           AttendanceStatus @default(PRESENT)
+  workDurationMin  Int?
+  lateMinutes      Int              @default(0)
   officeLocationId String?
   checkInDistanceM Float?
   geofenceStatus   String?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  deletedAt       DateTime?
+  /// When the server last received a location, also one too close to the last to be stored.
+  lastLocationAt   DateTime?
+  /// Set while locations are missing; cleared when one arrives.
+  locationAlertAt  DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  deletedAt        DateTime?
 
   employee      User           @relation(fields: [employeeId], references: [id])
   locationPings LocationPing[]
@@ -175,24 +188,39 @@ model LocationPing {
 }
 
 model Leave {
-  id         String      @id
-  employeeId String
-  type       LeaveType
-  startDate  DateTime    @db.Date
-  endDate    DateTime    @db.Date
-  isHalfDay  Boolean     @default(false)
-  reason     String?
-  status     LeaveStatus @default(PENDING)
-  reviewedBy String?
-  reviewNote String?
-  reviewedAt DateTime?
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
-  deletedAt  DateTime?
+  id                  String          @id
+  employeeId          String
+  type                LeaveType
+  startDate           DateTime        @db.Date
+  endDate             DateTime        @db.Date
+  isHalfDay           Boolean         @default(false)
+  halfDaySession      HalfDaySession?
+  /// Working days this leave uses; a half day is 0.5.
+  days                Float           @default(0)
+  /// The working days (YYYY-MM-DD) behind `days`, so a cancelled leave gives back
+  /// what it used even if the holiday calendar has changed since.
+  countedDates        String[]        @default([])
+  reason              String?
+  status              LeaveStatus     @default(PENDING)
+  reviewedBy          String?
+  reviewNote          String?
+  reviewedAt          DateTime?
+  /// Set while the employee waits for HR to cancel an approved leave.
+  cancelRequestedAt   DateTime?
+  cancelRequestReason String?
+  cancelledBy         String?
+  cancelledAt         DateTime?
+  cancelReason        String?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  deletedAt           DateTime?
 
-  employee User  @relation("EmployeeLeaves", fields: [employeeId], references: [id])
-  reviewer User? @relation("ReviewerLeaves", fields: [reviewedBy], references: [id])
+  employee  User  @relation("EmployeeLeaves", fields: [employeeId], references: [id])
+  reviewer  User? @relation("ReviewerLeaves", fields: [reviewedBy], references: [id])
+  canceller User? @relation("CancellerLeaves", fields: [cancelledBy], references: [id])
 
+  @@index([employeeId, startDate])
+  @@index([status, createdAt(sort: Desc)])
   @@map("leaves")
 }
 
@@ -201,8 +229,9 @@ model LeaveBalance {
   employeeId   String
   year         Int
   leaveType    LeaveType
-  totalAllowed Int       @default(0)
-  used         Int       @default(0)
+  /// Empty until HR has set it.
+  totalAllowed Float?
+  used         Float     @default(0)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -220,6 +249,9 @@ model SalaryConfig {
   dailyRate     Decimal?   @db.Decimal(10, 2)
   effectiveFrom DateTime   @db.Date
   createdBy     String
+  /// Set when a corrected entry with the same date took its place. Kept for the history.
+  /// The database allows only one entry per person and date without it (see migrations).
+  replacedAt    DateTime?
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
@@ -231,16 +263,23 @@ model SalaryConfig {
 }
 
 model PayrollBatch {
-  id          String             @id
-  month       Int
-  year        Int
-  version     Int                @default(1)
-  status      PayrollBatchStatus @default(DRAFT)
-  generatedBy String
-  generatedAt DateTime           @default(now())
+  id                String             @id
+  month             Int
+  year              Int
+  version           Int                @default(1)
+  status            PayrollBatchStatus @default(DRAFT)
+  generatedBy       String
+  generatedAt       DateTime           @default(now())
+  /// The finalized payroll of the same month that this one corrects. The database allows
+  /// one finalized payroll per month and one finalized correction of each (see migrations).
+  correctsBatchId   String?
+  /// People who are not in this payroll, with the reason.
+  excludedEmployees Json?
 
-  generator User              @relation(fields: [generatedBy], references: [id])
-  snapshots PayrollSnapshot[]
+  generator   User              @relation(fields: [generatedBy], references: [id])
+  corrects    PayrollBatch?     @relation("PayrollCorrection", fields: [correctsBatchId], references: [id])
+  corrections PayrollBatch[]    @relation("PayrollCorrection")
+  snapshots   PayrollSnapshot[]
 
   @@unique([month, year, version])
   @@index([month, year])
@@ -248,37 +287,52 @@ model PayrollBatch {
 }
 
 model PayrollSnapshot {
-  id              String  @id
-  batchId         String
-  employeeId      String
-  monthlySalary   Decimal @db.Decimal(12, 2)
-  workingDays     Int
-  perDaySalary    Decimal @default(0) @db.Decimal(12, 2)
-  presentDays     Int
-  absentDays      Int
-  halfAbsentDays  Int     @default(0)
-  leaveDays       Int
-  unpaidLeaveDays Int
-  deductionAmount Decimal @db.Decimal(12, 2)
-  netPayable      Decimal @db.Decimal(12, 2)
-  basicAmount     Decimal @default(0) @db.Decimal(12, 2)
-  hraAmount       Decimal @default(0) @db.Decimal(12, 2)
-  allowancesAmount Decimal @default(0) @db.Decimal(12, 2)
-  epfEmployee     Decimal @default(0) @db.Decimal(12, 2)
-  epfEmployer     Decimal @default(0) @db.Decimal(12, 2)
-  esiEmployee     Decimal @default(0) @db.Decimal(12, 2)
-  esiEmployer     Decimal @default(0) @db.Decimal(12, 2)
-  policyVersion   Int     @default(1)
-  basicPct        Decimal @default(50) @db.Decimal(5, 2)
-  hraPct          Decimal @default(20) @db.Decimal(5, 2)
-  allowancesPct   Decimal @default(30) @db.Decimal(5, 2)
-  holidayCalendarVersion String @default("")
+  id                     String      @id
+  batchId                String
+  employeeId             String
+  monthlySalary          Decimal     @db.Decimal(12, 2)
+  workingDays            Int
+  perDaySalary           Decimal     @default(0) @db.Decimal(12, 2)
+  presentDays            Float
+  absentDays             Int
+  halfAbsentDays         Int         @default(0)
+  leaveDays              Float
+  unpaidLeaveDays        Float
+  deductionAmount        Decimal     @db.Decimal(12, 2)
+  netPayable             Decimal     @db.Decimal(12, 2)
+  basicAmount            Decimal     @default(0) @db.Decimal(12, 2)
+  hraAmount              Decimal     @default(0) @db.Decimal(12, 2)
+  allowancesAmount       Decimal     @default(0) @db.Decimal(12, 2)
+  epfEmployee            Decimal     @default(0) @db.Decimal(12, 2)
+  epfEmployer            Decimal     @default(0) @db.Decimal(12, 2)
+  esiEmployee            Decimal     @default(0) @db.Decimal(12, 2)
+  esiEmployer            Decimal     @default(0) @db.Decimal(12, 2)
+  policyVersion          Int         @default(1)
+  basicPct               Decimal     @default(50) @db.Decimal(5, 2)
+  hraPct                 Decimal     @default(20) @db.Decimal(5, 2)
+  allowancesPct          Decimal     @default(30) @db.Decimal(5, 2)
+  holidayCalendarVersion String      @default("")
   workingDayBreakdown    Json?
-  payslipKey      String?
+  payslipKey             String?
+  /// The fields below are empty in payrolls from before 2026-12-30.
+  /// The name on the payslip. Also empty while the English name is missing.
+  employeeName           String?
+  salaryType             SalaryType?
+  /// Working days within the employment dates.
+  employedDays           Int?
+  /// Salary for those days before deductions.
+  grossSalary            Decimal?    @db.Decimal(12, 2)
+  absenceDeduction       Decimal?    @db.Decimal(12, 2)
+  unpaidLeaveDeduction   Decimal?    @db.Decimal(12, 2)
+  /// One part per salary; more than one after a raise during the month.
+  salaryPeriods          Json?
+  missingCheckOutDays    Int         @default(0)
+  notes                  String[]    @default([])
 
   batch    PayrollBatch @relation(fields: [batchId], references: [id])
   employee User         @relation(fields: [employeeId], references: [id])
 
+  @@unique([batchId, employeeId])
   @@map("payroll_snapshots")
 }
 
@@ -311,16 +365,16 @@ model AppConfig {
 }
 
 model HolidayConfig {
-  id                     String   @id
-  stateCode              String   @default("IN")
-  weeklyOffs             String[] @default(["SUN"])
-  indiaCalendarVersion   String   @default("IN-2026.2")
+  id                   String   @id
+  stateCode            String   @default("IN")
+  weeklyOffs           String[] @default(["SUN"])
+  indiaCalendarVersion String   @default("IN-2026.2")
   /// ISO date keys (YYYY-MM-DD) of default India holidays the company observes.
   /// Empty means "use each holiday's defaultObserved flag" (backward-compatible).
-  observedHolidayDates   String[] @default([])
+  observedHolidayDates String[] @default([])
   /// ISO date keys of default India holidays disabled by Admin (correction/tentative resolution).
-  disabledHolidayDates   String[] @default([])
-  updatedAt              DateTime @updatedAt
+  disabledHolidayDates String[] @default([])
+  updatedAt            DateTime @updatedAt
 
   @@map("holiday_config")
 }
@@ -350,41 +404,41 @@ model IdempotencyKey {
 }
 
 model FieldVisit {
-  id                String           @id
-  title             String
-  purpose           String
-  employeeId        String
-  assignedBy        String
-  visitDate         DateTime         @db.Date
-  scheduledTime     String
-  customerName      String?
-  address           String?
-  landmark          String?
-  instructions      String?
-  lat               Decimal?         @db.Decimal(10, 7)
-  lng               Decimal?         @db.Decimal(10, 7)
-  locationSource    String?
+  id                  String           @id
+  title               String
+  purpose             String
+  employeeId          String
+  assignedBy          String
+  visitDate           DateTime         @db.Date
+  scheduledTime       String
+  customerName        String?
+  address             String?
+  landmark            String?
+  instructions        String?
+  lat                 Decimal?         @db.Decimal(10, 7)
+  lng                 Decimal?         @db.Decimal(10, 7)
+  locationSource      String?
   destinationAccuracy Float?
   locationCapturedAt  DateTime?
   locationConfirmedAt DateTime?
-  status            FieldVisitStatus @default(ASSIGNED)
-  remarks           String?
-  completionDetails String?
-  checkInLat         Decimal?         @db.Decimal(10, 7)
-  checkInLng         Decimal?         @db.Decimal(10, 7)
-  checkInAccuracy    Float?
-  checkInAt          DateTime?
-  checkInDistanceM   Float?
-  verificationStatus String?
-  geofenceRadiusM    Int              @default(100)
-  gpsFailureReason   String?
+  status              FieldVisitStatus @default(ASSIGNED)
+  remarks             String?
+  completionDetails   String?
+  checkInLat          Decimal?         @db.Decimal(10, 7)
+  checkInLng          Decimal?         @db.Decimal(10, 7)
+  checkInAccuracy     Float?
+  checkInAt           DateTime?
+  checkInDistanceM    Float?
+  verificationStatus  String?
+  geofenceRadiusM     Int              @default(100)
+  gpsFailureReason    String?
   exceptionReviewedBy String?
   exceptionReviewedAt DateTime?
   exceptionReviewNote String?
-  lastIdempotencyKey String?          @unique
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
-  deletedAt         DateTime?
+  lastIdempotencyKey  String?          @unique
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+  deletedAt           DateTime?
 
   employee User @relation("EmployeeVisits", fields: [employeeId], references: [id])
   assigner User @relation("AssignerVisits", fields: [assignedBy], references: [id])
@@ -397,8 +451,8 @@ model Shift {
   id                  String    @id
   code                String    @unique
   name                String
-  startTime           String    // HH:mm in Asia/Kolkata (e.g. "09:00")
-  endTime             String    // HH:mm in Asia/Kolkata (e.g. "18:00")
+  startTime           String // HH:mm in Asia/Kolkata (e.g. "09:00")
+  endTime             String // HH:mm in Asia/Kolkata (e.g. "18:00")
   breakMinutes        Int       @default(60)
   graceMinutes        Int       @default(10)
   halfDayThresholdMin Int       @default(300)

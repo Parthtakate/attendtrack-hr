@@ -4,13 +4,13 @@ import {
   ForbiddenException,
   NotFoundException,
   ConflictException,
-  Logger,
 } from '@nestjs/common';
 import { AttendanceStatus, Prisma, Role } from '@prisma/client';
 import { ulid } from 'ulid';
 import { PrismaService } from '../../prisma/prisma.service';
 import { R2Service } from '../../common/storage/r2.service';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
+import { MAX_SHIFT_MS, OPEN_STATUSES } from '../../common/shift';
 import { LocationPingDto, TimelineQueryDto } from './dto/location.dto';
 
 export function haversineDistanceMetres(
@@ -35,8 +35,6 @@ export function haversineDistanceMetres(
 
 @Injectable()
 export class LocationService {
-  private readonly logger = new Logger(LocationService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly r2Service: R2Service,
@@ -74,6 +72,27 @@ export class LocationService {
         message: 'Cannot submit location pings after checkout',
       });
     }
+
+    if (!OPEN_STATUSES.includes(attendance.status)) {
+      throw new ConflictException({
+        code: 'SHIFT_OVER',
+        message: 'Location pings end when HR or leave closes the day',
+      });
+    }
+
+    // A forgotten check-out: the person is no longer at work.
+    if (Date.now() - attendance.checkInAt.getTime() > MAX_SHIFT_MS) {
+      throw new ConflictException({
+        code: 'SHIFT_OVER',
+        message: 'Location pings end 16 hours after check-in',
+      });
+    }
+
+    // Also for a location that is not stored below: the phone is still sending.
+    await this.prisma.attendance.update({
+      where: { id: attendance.id },
+      data: { lastLocationAt: new Date(), locationAlertAt: null },
+    });
 
     const lastPing = await this.prisma.locationPing.findFirst({
       where: {
@@ -143,42 +162,6 @@ export class LocationService {
     }
 
     return response;
-  }
-
-  /**
-   * Service-health check: find checked-in employees with no ping for >= 60 minutes.
-   */
-  async findStaleActiveAttendances(now = new Date()): Promise<string[]> {
-    const cutoff = new Date(now.getTime() - 60 * 60 * 1000);
-    const openAttendances = await this.prisma.attendance.findMany({
-      where: {
-        checkOutAt: null,
-        deletedAt: null,
-        checkInAt: { lt: cutoff },
-      },
-      select: {
-        id: true,
-        employeeId: true,
-        locationPings: {
-          orderBy: { serverAt: 'desc' },
-          take: 1,
-          select: { serverAt: true },
-        },
-      },
-    });
-
-    const staleEmployeeIds: string[] = [];
-    for (const att of openAttendances) {
-      const lastPingAt = att.locationPings[0]?.serverAt;
-      if (!lastPingAt || lastPingAt < cutoff) {
-        staleEmployeeIds.push(att.employeeId);
-        this.logger.warn(
-          `Service-health alert: no location ping for >=60m for employee=${att.employeeId}`,
-        );
-      }
-    }
-
-    return staleEmployeeIds;
   }
 
   async getTimeline(user: AuthUser, query: TimelineQueryDto) {

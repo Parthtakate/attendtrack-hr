@@ -72,6 +72,7 @@ class AttendanceRepository {
   }
 
   Future<List<Map<String, dynamic>>> getAttendanceHistory({
+    String? employeeId,
     int? month,
     int? year,
     int page = 1,
@@ -80,6 +81,7 @@ class AttendanceRepository {
     final response = await _dio.get<Map<String, dynamic>>(
       '/attendance',
       queryParameters: {
+        if (employeeId != null) 'employeeId': employeeId,
         if (month != null) 'month': month,
         if (year != null) 'year': year,
         'page': page,
@@ -89,6 +91,33 @@ class AttendanceRepository {
     final data = response.data?['data'] as Map<String, dynamic>? ?? {};
     final items = data['items'] as List<dynamic>? ?? [];
     return items.cast<Map<String, dynamic>>();
+  }
+
+  /// Past shifts that were never checked out, newest first.
+  Future<List<Map<String, dynamic>>> getMissedCheckOuts() async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/attendance',
+      queryParameters: {'missedCheckOut': true, 'limit': 100},
+    );
+    final data = response.data?['data'] as Map<String, dynamic>? ?? {};
+    final items = data['items'] as List<dynamic>? ?? [];
+    return items.cast<Map<String, dynamic>>();
+  }
+
+  /// The result names the months whose payroll is already finalized.
+  Future<Map<String, dynamic>> correctCheckOut({
+    required String attendanceId,
+    required DateTime checkOutAt,
+    required String reason,
+  }) async {
+    final response = await _dio.patch<Map<String, dynamic>>(
+      '/attendance/$attendanceId/manual-update',
+      data: {
+        'checkOutAt': checkOutAt.toUtc().toIso8601String(),
+        'reason': reason,
+      },
+    );
+    return response.data?['data'] as Map<String, dynamic>? ?? {};
   }
 
   Future<Map<String, dynamic>> getTodayState() async {

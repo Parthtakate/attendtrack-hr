@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_error_mapper.dart';
 import '../../core/network/dio_client.dart';
 import '../../shared/widgets/status_badge.dart';
 import '../hr/employees_repository.dart';
@@ -46,7 +47,7 @@ class _SupervisorMyTeamScreenState
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to load team: $e');
+      if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

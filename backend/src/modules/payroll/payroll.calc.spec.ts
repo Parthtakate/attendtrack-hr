@@ -1,5 +1,5 @@
 import { SalaryType } from '@prisma/client';
-import { calculateSalary, calculateStatutoryBreakdown } from './payroll.service';
+import { calculateSalary, calculateStatutoryBreakdown } from './payroll-calc';
 
 describe('calculateSalary — MONTHLY_FIXED (monthly working days)', () => {
   it('uses monthly working days as the denominator (30,000 / 26 = 1,153.85 per day)', () => {

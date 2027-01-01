@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:camera/camera.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
+import '../../core/network/api_error_mapper.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/services/foreground_location_service.dart';
 import 'attendance_repository.dart';
@@ -65,9 +68,13 @@ class _SelfieAttendanceScreenState
       });
     } catch (e) {
       if (!mounted) return;
+      final denied =
+          e is CameraException && e.code.startsWith('CameraAccessDenied');
       setState(() {
         _isInitializing = false;
-        _errorMessage = 'Camera initialization failed: $e';
+        _errorMessage = denied
+            ? 'Camera permission denied. Enable it in app settings.'
+            : 'Could not start the front camera.';
       });
     }
   }
@@ -89,6 +96,9 @@ class _SelfieAttendanceScreenState
       throw Exception(
         'Location permission permanently denied. Enable it in app settings.',
       );
+    }
+    if (await ForegroundLocationService.isApproximateOnly()) {
+      throw Exception('Precise location is off. Enable it in app settings.');
     }
 
     final position = await Geolocator.getCurrentPosition(
@@ -119,6 +129,8 @@ class _SelfieAttendanceScreenState
       _successMessage = null;
     });
 
+    // Attendance is saved even when tracking fails, so that is reported separately.
+    var trackingFailed = false;
     try {
       final file = await _cameraController!.takePicture();
       final bytes = await file.readAsBytes();
@@ -136,7 +148,11 @@ class _SelfieAttendanceScreenState
           lng: position.longitude,
           accuracy: position.accuracy,
         );
-        await ForegroundLocationService.stop();
+        try {
+          await ForegroundLocationService.stop();
+        } catch (_) {
+          trackingFailed = true;
+        }
         widget.onCheckOutSuccess?.call();
       } else {
         final result = await repo.checkIn(
@@ -146,15 +162,24 @@ class _SelfieAttendanceScreenState
           accuracy: position.accuracy,
           deviceId: widget.deviceId,
         );
-        final data = result['data'] as Map<String, dynamic>?;
-        final newAttendanceId = data?['id'] as String?;
+        final data = result['data'];
+        final newAttendanceId = data is Map ? data['id']?.toString() : null;
         final token = ref.read(accessTokenProvider);
         if (newAttendanceId != null && token != null) {
-          await ForegroundLocationService.start(
-            attendanceId: newAttendanceId,
-            baseUrl: ref.read(dioClientProvider).options.baseUrl,
-            accessToken: token,
-          );
+          try {
+            await ForegroundLocationService.start(
+              attendanceId: newAttendanceId,
+              baseUrl: ref.read(dioClientProvider).options.baseUrl,
+              accessToken: token,
+              deviceId: widget.deviceId,
+              // By the phone's own clock, because that also measures the shift.
+              checkInAt: DateTime.now(),
+            );
+          } catch (_) {
+            trackingFailed = true;
+          }
+        } else {
+          trackingFailed = true;
         }
         widget.onCheckInSuccess?.call();
       }
@@ -162,13 +187,23 @@ class _SelfieAttendanceScreenState
       if (!mounted) return;
       setState(() {
         _isCompleted = true;
-        _successMessage = widget.isCheckOut
-            ? 'Checked out successfully.'
-            : 'Checked in successfully.';
+        if (trackingFailed) {
+          _errorMessage = widget.isCheckOut
+              ? 'Checked out, but location tracking could not be stopped.'
+              : 'Checked in, but location tracking could not start.';
+        } else {
+          _successMessage = widget.isCheckOut
+              ? 'Checked out successfully.'
+              : 'Checked in successfully.';
+        }
       });
     } on DioException catch (e) {
       if (!mounted) return;
       final code = e.response?.statusCode;
+      final body = e.response?.data;
+      final reason = body is Map && body['error'] is Map
+          ? body['error']['message']?.toString()
+          : null;
       setState(() {
         if (code == 409) {
           _isCompleted = true;
@@ -176,14 +211,25 @@ class _SelfieAttendanceScreenState
               ? 'Already checked out for today.'
               : 'Already checked in for today.';
         } else {
-          _errorMessage = e.response?.data?['error']?['message']?.toString() ??
-              'Request failed. Please try again.';
+          // Shown as sent: it holds the office name, which can be written in any way.
+          _errorMessage =
+              reason != null && reason.startsWith('Outside office geofence')
+                  ? reason
+                  : ApiErrorMapper.toFriendlyMessage(e);
         }
       });
     } catch (e) {
       if (!mounted) return;
+      // Messages thrown above are written for the user; anything else is technical.
+      final text = e.toString();
       setState(() {
-        _errorMessage = e.toString().replaceFirst('Exception: ', '');
+        if (e is TimeoutException) {
+          _errorMessage = 'Could not get your location. Please try again.';
+        } else {
+          _errorMessage = text.startsWith('Exception: ')
+              ? text.replaceFirst('Exception: ', '')
+              : ApiErrorMapper.toFriendlyMessage(e);
+        }
       });
     } finally {
       if (mounted) {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_error_mapper.dart';
 import '../../core/network/dio_client.dart';
 import 'office_locations_screen.dart';
 
@@ -80,7 +81,7 @@ class _AppConfigScreenState extends ConsumerState<AppConfigScreen> {
       );
       if (mounted) setState(() => _status = 'Configuration updated.');
     } catch (e) {
-      if (mounted) setState(() => _status = 'Update failed: $e');
+      if (mounted) setState(() => _status = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }

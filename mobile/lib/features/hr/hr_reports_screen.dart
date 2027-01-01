@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_error_mapper.dart';
 import '../../core/network/dio_client.dart';
+import '../auth/auth_repository.dart';
+import '../leaves/leave_details_screen.dart';
+import '../leaves/leave_labels.dart';
 
 class HrReportsScreen extends ConsumerStatefulWidget {
   const HrReportsScreen({super.key});
@@ -33,7 +37,7 @@ class _HrReportsScreenState extends ConsumerState<HrReportsScreen> {
         setState(() => _summary = res.data?['data'] as Map<String, dynamic>?);
       }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to load daily report: $e');
+      if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -165,6 +169,7 @@ class _HrSummaryDetailScreenState
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -185,30 +190,26 @@ class _HrSummaryDetailScreenState
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to load details: $e');
+      if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _leaveAction(String leaveId, String action) async {
-    try {
-      await ref.read(dioClientProvider).patch<Map<String, dynamic>>(
-        '/leaves/$leaveId/$action',
-      );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Leave ${action}d successfully')),
-        );
-      }
-      await _load();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Action failed: $e')),
-        );
-      }
-    }
+  Future<void> _openLeave(String leaveId) async {
+    final user = ref.read(currentUserProvider);
+    if (user == null) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LeaveDetailsScreen(
+          leaveId: leaveId,
+          currentUserId: user.id,
+          currentUserRole: user.role,
+          onUpdated: _load,
+        ),
+      ),
+    );
   }
 
   String _fmtTime(dynamic iso) {
@@ -244,22 +245,8 @@ class _HrSummaryDetailScreenState
                             child: ListTile(
                               title: Text('$name ($code)'),
                               subtitle: Text(_buildSubtitle(item)),
-                              trailing: widget.category == 'pendingLeaves'
-                                  ? Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          icon: const Icon(Icons.check_circle, color: Colors.green),
-                                          tooltip: 'Approve',
-                                          onPressed: () => _leaveAction(item['id'].toString(), 'approve'),
-                                        ),
-                                        IconButton(
-                                          icon: const Icon(Icons.cancel, color: Colors.red),
-                                          tooltip: 'Reject',
-                                          onPressed: () => _leaveAction(item['id'].toString(), 'reject'),
-                                        ),
-                                      ],
-                                    )
+                              onTap: widget.category == 'pendingLeaves'
+                                  ? () => _openLeave(item['id'].toString())
                                   : null,
                             ),
                           );
@@ -286,9 +273,8 @@ class _HrSummaryDetailScreenState
       case 'checkedOutToday':
         return 'In: ${_fmtTime(item['checkInAt'])} • Out: ${_fmtTime(item['checkOutAt'])} • ${item['workingMinutes'] ?? 0}m';
       case 'pendingLeaves':
-        final start = (item['startDate']?.toString() ?? '').split('T').first;
-        final end = (item['endDate']?.toString() ?? '').split('T').first;
-        return '${item['leaveType'] ?? '--'} • $start to $end (${item['totalDays'] ?? 0}d)';
+        return '${leaveTypeName(item['leaveType'])} • ${leaveDates(item)} • '
+            '${daysText(item['totalDays'])}';
       default:
         return '';
     }

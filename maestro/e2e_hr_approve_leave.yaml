@@ -15,18 +15,24 @@ appId: com.example.attendtrack
     visible: "AttendTrack (HR)"
     timeout: 15000
 - scrollUntilVisible:
-    element: "Leave Management"
+    element: "Leave Requests"
     direction: DOWN
     visibilityPercentage: 50
-- tapOn: "Leave Management"
+- tapOn: "Leave Requests"
+- extendedWaitUntil:
+    visible: ".*E2E automated test leave.*"
+    timeout: 10000
+- tapOn: ".*E2E automated test leave.*"
+- extendedWaitUntil:
+    visible: "Leave Details"
+    timeout: 10000
+- tapOn: "Approve"
 - extendedWaitUntil:
     visible: "Approve Leave"
-    timeout: 10000
-- tapOn: "Approve Leave"
-- extendedWaitUntil:
-    visible: "Approve"
     timeout: 5000
-- tapOn: "Approve"
+- tapOn:
+    text: "Approve"
+    index: 1
 - waitForAnimationToEnd
 
 # 2. E2E-TEST-EMP-001 Verifies APPROVED status
@@ -44,10 +50,10 @@ appId: com.example.attendtrack
     visible: "AttendTrack (EMPLOYEE)"
     timeout: 15000
 - scrollUntilVisible:
-    element: "Leave Management"
+    element: "My Leave"
     direction: DOWN
     visibilityPercentage: 50
-- tapOn: "Leave Management"
+- tapOn: "My Leave"
 - extendedWaitUntil:
     visible: ".*E2E automated test leave.*"
     timeout: 10000

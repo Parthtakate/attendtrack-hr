@@ -17,9 +17,14 @@ import { memoryStorage } from 'multer';
 import { ApiTags, ApiBearerAuth, ApiConsumes } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Request } from 'express';
-import { Role, AttendanceStatus } from '@prisma/client';
+import { Role } from '@prisma/client';
 import { AttendanceService } from './attendance.service';
-import { CheckInDto, CheckOutDto, AttendanceQueryDto } from './dto/attendance.dto';
+import {
+  CheckInDto,
+  CheckOutDto,
+  AttendanceQueryDto,
+  ManualAttendanceUpdateDto,
+} from './dto/attendance.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -90,7 +95,7 @@ export class AttendanceController {
   manualUpdate(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
-    @Body() body: { checkOutAt?: string; status?: AttendanceStatus; reason: string },
+    @Body() body: ManualAttendanceUpdateDto,
     @Req() req: Request,
   ) {
     return this.attendanceService.manualUpdate(user, id, body, req.ip);

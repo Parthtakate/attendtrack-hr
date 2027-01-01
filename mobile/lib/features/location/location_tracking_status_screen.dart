@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
+import '../../core/services/foreground_location_service.dart';
 
 class LocationTrackingStatusScreen extends StatefulWidget {
   const LocationTrackingStatusScreen({super.key});
@@ -15,30 +16,42 @@ class _LocationTrackingStatusScreenState
   bool _isLoading = true;
   bool _isServiceRunning = false;
   bool _isGpsEnabled = false;
+  String? _recordingProblem;
   LocationPermission _permission = LocationPermission.denied;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    // The settings shown here are changed outside the app.
+    _lifecycle = AppLifecycleListener(onResume: _checkStatus);
     _checkStatus();
   }
 
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
   Future<void> _checkStatus() async {
-    setState(() => _isLoading = true);
     final running = await FlutterForegroundTask.isRunningService;
     final gps = await Geolocator.isLocationServiceEnabled();
     final perm = await Geolocator.checkPermission();
+    final problem = await ForegroundLocationService.recordingProblem();
     if (!mounted) return;
     setState(() {
       _isServiceRunning = running;
       _isGpsEnabled = gps;
       _permission = perm;
+      _recordingProblem = running ? problem : null;
       _isLoading = false;
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final isRecording = _isServiceRunning && _recordingProblem == null;
     return Scaffold(
       appBar: AppBar(title: const Text('Location Tracking Status')),
       body: _isLoading
@@ -51,18 +64,18 @@ class _LocationTrackingStatusScreenState
                   Card(
                     child: ListTile(
                       leading: Icon(
-                        _isServiceRunning
-                            ? Icons.gps_fixed
-                            : Icons.gps_off,
-                        color: _isServiceRunning ? Colors.green : Colors.grey,
+                        isRecording ? Icons.gps_fixed : Icons.gps_off,
+                        color: isRecording ? Colors.green : Colors.grey,
                       ),
                       title: Text(
-                        _isServiceRunning
-                            ? 'Hourly Tracking Active'
-                            : 'Tracking Inactive (Check-In Required)',
+                        isRecording ? 'Tracking Active' : 'Tracking Inactive',
                       ),
-                      subtitle: const Text(
-                        'Location pings are recorded once per hour only while checked in.',
+                      subtitle: Text(
+                        _recordingProblem ??
+                            'Location pings are recorded every '
+                                '${ForegroundLocationService.intervalMinutes} minutes '
+                                'only while checked in, for up to '
+                                '${ForegroundLocationService.maxShiftHours} hours.',
                       ),
                     ),
                   ),
@@ -99,7 +112,7 @@ class _LocationTrackingStatusScreenState
                           Text(
                             'On Xiaomi, Oppo, Vivo, Realme, and Samsung devices, '
                             'set AttendTrack HR battery usage to "Unrestricted" so '
-                            'hourly check-in telemetry is not paused in the background.',
+                            'location tracking is not paused in the background.',
                           ),
                         ],
                       ),

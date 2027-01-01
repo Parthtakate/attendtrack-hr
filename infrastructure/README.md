@@ -13,8 +13,8 @@
 NODE_ENV=development
 PORT=3000
 DATABASE_URL=postgresql://postgres:password@localhost:5432/attendtrack?schema=public
-JWT_ACCESS_SECRET=change-me-in-production
-JWT_REFRESH_SECRET=change-me-in-production-refresh
+JWT_ACCESS_SECRET=<random, at least 32 characters>
+JWT_REFRESH_SECRET=<random, at least 32 characters>
 JWT_ACCESS_EXPIRY=15m
 JWT_REFRESH_EXPIRY=7d
 R2_ACCOUNT_ID=

@@ -30,11 +30,16 @@ class AdminRepository {
     );
   }
 
-  Future<void> createSalaryConfig(
+  /// The result names the months whose payroll is already finalized.
+  Future<Map<String, dynamic>> createSalaryConfig(
     String employeeId,
     Map<String, dynamic> payload,
   ) async {
-    await _dio.post<void>('/employees/$employeeId/salary', data: payload);
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/employees/$employeeId/salary',
+      data: payload,
+    );
+    return res.data?['data'] as Map<String, dynamic>? ?? {};
   }
 
   Future<void> resetDeviceBinding(String employeeId, String reason) async {

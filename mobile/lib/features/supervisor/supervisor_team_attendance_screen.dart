@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_error_mapper.dart';
+import '../../shared/ist_time.dart';
+import '../../shared/widgets/missing_location_warning.dart';
 import '../../shared/widgets/status_badge.dart';
 import '../attendance/attendance_details_screen.dart';
 import '../attendance/attendance_repository.dart';
@@ -38,7 +41,7 @@ class _SupervisorTeamAttendanceScreenState
           );
       if (mounted) setState(() => _records = list);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to load team attendance: $e');
+      if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -65,12 +68,23 @@ class _SupervisorTeamAttendanceScreenState
                         itemCount: _records.length,
                         itemBuilder: (ctx, i) {
                           final r = _records[i];
+                          final emp = r['employee'] as Map<String, dynamic>?;
+                          final name = emp?['name'] as String? ?? 'Unavailable Employee';
+                          final code = emp?['employeeCode'] as String? ?? '--';
+                          final noLocationSince = r['noLocationSince'] as Object?;
                           return Card(
                             child: ListTile(
-                              title: Text('Employee: ${r['employeeId']}'),
-                              subtitle: Text(
-                                '${(r['date'] as String).substring(0, 10)} • '
-                                'In: ${(r['checkInAt'] as String?)?.substring(11, 16) ?? '--'}',
+                              title: Text('$name ($code)'),
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${(r['date'] as String).substring(0, 10)} • '
+                                    'In: ${formatIstTime(r['checkInAt'])}',
+                                  ),
+                                  if (noLocationSince != null)
+                                    MissingLocationWarning(since: noLocationSince),
+                                ],
                               ),
                               trailing: StatusBadge(status: r['status'] as String),
                               onTap: () => Navigator.push(

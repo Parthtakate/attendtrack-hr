@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_error_mapper.dart';
+import '../../shared/ist_time.dart';
+import '../../shared/widgets/missing_location_warning.dart';
 import '../../shared/widgets/status_badge.dart';
 import '../attendance/attendance_details_screen.dart';
 import '../attendance/attendance_repository.dart';
@@ -38,7 +41,7 @@ class _HrAttendanceOverviewScreenState
           );
       if (mounted) setState(() => _records = list);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to load attendance: $e');
+      if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -67,23 +70,22 @@ class _HrAttendanceOverviewScreenState
                           final dept = emp?['department'] as String? ?? '--';
                           final desig = emp?['designation'] as String? ?? '--';
                           final dateStr = (r['date'] as String?)?.substring(0, 10) ?? '--';
-                          String fmtIst(dynamic iso) {
-                            if (iso == null) return '--';
-                            final dt = DateTime.tryParse(iso.toString());
-                            if (dt == null) return '--';
-                            final ist = dt.toUtc().add(const Duration(hours: 5, minutes: 30));
-                            final hh = ist.hour.toString().padLeft(2, '0');
-                            final mm = ist.minute.toString().padLeft(2, '0');
-                            return '$hh:$mm';
-                          }
-                          final checkIn = fmtIst(r['checkInAt']);
-                          final checkOut = fmtIst(r['checkOutAt']);
+                          final checkIn = formatIstTime(r['checkInAt']);
+                          final checkOut = formatIstTime(r['checkOutAt']);
+                          final noLocationSince = r['noLocationSince'] as Object?;
                           return Card(
                             child: ListTile(
                               title: Text('$name ($code)'),
-                              subtitle: Text(
-                                '$dept • $desig\n'
-                                '$dateStr • In: $checkIn • Out: $checkOut',
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '$dept • $desig\n'
+                                    '$dateStr • In: $checkIn • Out: $checkOut',
+                                  ),
+                                  if (noLocationSince != null)
+                                    MissingLocationWarning(since: noLocationSince),
+                                ],
                               ),
                               isThreeLine: true,
                               trailing: StatusBadge(status: r['status'] as String),

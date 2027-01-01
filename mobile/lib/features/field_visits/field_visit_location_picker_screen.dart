@@ -103,8 +103,9 @@ class _FieldVisitLocationPickerScreenState
       });
       _mapController.move(point, 16);
       await _tryReverseGeocode(point.latitude, point.longitude);
-    } catch (e) {
-      setState(() => _error = 'GPS capture failed: $e');
+    } catch (_) {
+      setState(() => _error =
+          'Could not get your location. Please try again or tap the map.');
     } finally {
       if (mounted) setState(() => _gpsLoading = false);
     }
@@ -141,9 +142,9 @@ class _FieldVisitLocationPickerScreenState
           }
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Address search unavailable: $e. Use GPS or map pin.');
+        setState(() => _error = 'Address search unavailable. Use GPS or map pin.');
       }
     } finally {
       if (mounted) setState(() => _searching = false);

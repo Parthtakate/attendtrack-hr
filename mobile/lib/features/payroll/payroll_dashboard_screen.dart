@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_error_mapper.dart';
+import '../leaves/leave_labels.dart';
+import 'payroll_labels.dart';
 import 'payroll_repository.dart';
 
 class PayrollDashboardScreen extends ConsumerStatefulWidget {
@@ -11,11 +14,14 @@ class PayrollDashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _PayrollDashboardScreenState extends ConsumerState<PayrollDashboardScreen> {
-  int _month = DateTime.now().month;
-  int _year = DateTime.now().year;
+  // Payroll is made for the month that has just ended.
+  final _lastMonth = DateTime(DateTime.now().year, DateTime.now().month - 1);
+  late int _month = _lastMonth.month;
+  late int _year = _lastMonth.year;
   int? _computedWorkingDays;
   bool _isLoading = true;
   bool _isGenerating = false;
+  bool _isFinalizing = false;
   List<Map<String, dynamic>> _batches = [];
   Map<String, dynamic>? _selectedBatch;
 
@@ -38,34 +44,25 @@ class _PayrollDashboardScreenState extends ConsumerState<PayrollDashboardScreen>
     }
   }
 
-  String _money(dynamic value) {
-    final n = double.tryParse(value.toString());
-    return n == null ? '${value ?? 0}' : n.toStringAsFixed(2);
-  }
-
-  String _count(dynamic value) => '${value ?? 0}';
-
-  String _perDaySalary(Map<String, dynamic> s) {
-    final stored = double.tryParse((s['perDaySalary'] ?? '').toString());
-    if (stored != null && stored > 0) return stored.toStringAsFixed(2);
-    final monthly = double.tryParse(s['monthlySalary'].toString()) ?? 0;
-    final days = double.tryParse(s['workingDays'].toString()) ?? 0;
-    return days > 0 ? (monthly / days).toStringAsFixed(2) : '0.00';
-  }
-
   Widget _breakdownRow(String label, String value, {bool bold = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: TextStyle(fontWeight: bold ? FontWeight.bold : FontWeight.normal),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(fontWeight: bold ? FontWeight.bold : FontWeight.normal),
+            ),
           ),
-          Text(
-            value,
-            style: TextStyle(fontWeight: bold ? FontWeight.bold : FontWeight.normal),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(fontWeight: bold ? FontWeight.bold : FontWeight.normal),
+            ),
           ),
         ],
       ),
@@ -81,7 +78,7 @@ class _PayrollDashboardScreenState extends ConsumerState<PayrollDashboardScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to load payroll batches: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
     } finally {
@@ -103,7 +100,7 @@ class _PayrollDashboardScreenState extends ConsumerState<PayrollDashboardScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to generate draft: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
     } finally {
@@ -111,26 +108,149 @@ class _PayrollDashboardScreenState extends ConsumerState<PayrollDashboardScreen>
     }
   }
 
-  Future<void> _finalize(String batchId) async {
+  Future<Map<String, dynamic>?> _openBatch(String batchId) async {
     try {
-      await ref.read(payrollRepositoryProvider).finalizeBatch(batchId);
-      await _loadBatches();
-      final updated = await ref.read(payrollRepositoryProvider).getBatch(batchId);
-      if (!mounted) return;
-      setState(() => _selectedBatch = updated);
+      final batch = await ref.read(payrollRepositoryProvider).getBatch(batchId);
+      if (!mounted) return null;
+      setState(() => _selectedBatch = batch);
+      return batch;
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to finalize batch: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
+      return null;
     }
+  }
+
+  /// Loads the draft again first, so that the confirmation shows the current state.
+  Future<void> _finalize(String batchId) async {
+    if (_isFinalizing) return;
+    setState(() => _isFinalizing = true);
+    try {
+      final batch = await _openBatch(batchId);
+      if (batch == null || !mounted) return;
+      if (!await _confirmFinalize(batch) || !mounted) return;
+      await ref.read(payrollRepositoryProvider).finalizeBatch(batchId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Payroll finalized.')),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isFinalizing = false);
+    }
+    if (!mounted) return;
+    await _loadBatches();
+    if (mounted) await _openBatch(batchId);
+  }
+
+  Future<bool> _confirmFinalize(Map<String, dynamic> batch) async {
+    final period = '${batch['month']}/${batch['year']} (v${batch['version']})';
+    final problems = _maps(batch['problems']);
+    final snapshots = _maps(batch['snapshots']);
+    final total = snapshots.fold<double>(
+      0,
+      (sum, s) => sum + (double.tryParse('${s['netPayable']}') ?? 0),
+    );
+    final excluded = _maps(batch['excludedEmployees']).length;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => problems.isNotEmpty
+          ? AlertDialog(
+              title: const Text('Cannot Finalize'),
+              content: SingleChildScrollView(
+                child: Text(problems.map((p) => '${p['message']}.').join('\n\n')),
+              ),
+              actions: [
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('OK'),
+                ),
+              ],
+            )
+          : AlertDialog(
+              title: Text('Finalize Payroll $period?'),
+              content: SingleChildScrollView(
+                child: Text(
+                  '${batch['correctsBatchId'] != null ? 'This correction replaces the payroll that is already finalized.\n\n' : ''}'
+                  'Employees: ${snapshots.length}\n'
+                  'Not in this payroll: $excluded\n'
+                  'Total net payable: INR ${money(total)}\n\n'
+                  'A finalized payroll cannot be changed, and employees can see their payslips.',
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Finalize'),
+                ),
+              ],
+            ),
+    );
+    return confirmed == true;
+  }
+
+  static List<Map<String, dynamic>> _maps(dynamic list) =>
+      (list as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+
+  Widget _notice(IconData icon, String title, Iterable<String> lines) {
+    return Card(
+      child: ListTile(
+        leading: Icon(icon, color: Colors.orange),
+        title: Text(title),
+        subtitle: lines.isEmpty ? null : Text(lines.join('\n')),
+      ),
+    );
+  }
+
+  /// What HR has to know before finalizing, or after a later change.
+  List<Widget> _notices(Map<String, dynamic> batch) {
+    final isDraft = batch['status'] == 'DRAFT';
+    final problems = _maps(batch['problems']);
+    final changed = _maps(batch['changedEmployees']);
+    final excluded = _maps(batch['excludedEmployees']);
+    return [
+      if (problems.isNotEmpty)
+        _notice(
+          Icons.warning_amber,
+          'Cannot be finalized',
+          problems.map((p) => '${p['message']}.'),
+        ),
+      if (changed.isNotEmpty)
+        _notice(
+          Icons.sync_problem,
+          isDraft ? 'Changed since this draft' : 'Changed since this payroll was finalized',
+          [
+            for (final p in changed)
+              '${personName(p)}: now INR ${money(p['netPayable'])}',
+            if (!isDraft)
+              'The finalized payroll stays as it is. An admin can generate a correction draft.',
+          ],
+        ),
+      if (excluded.isNotEmpty)
+        _notice(
+          Icons.person_off,
+          'Not in this payroll',
+          excluded.map((p) => '${personName(p)}: ${p['reason']}'),
+        ),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
-    final snapshots =
-        (_selectedBatch?['snapshots'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+    final selected = _selectedBatch;
+    final snapshots = _maps(selected?['snapshots']);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Payroll Management')),
@@ -138,48 +258,68 @@ class _PayrollDashboardScreenState extends ConsumerState<PayrollDashboardScreen>
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            Row(
-              children: [
-                DropdownButton<int>(
-                  value: _month,
-                  items: List.generate(
-                    12,
-                    (i) => DropdownMenuItem(value: i + 1, child: Text('Month ${i + 1}')),
+            // A second line on small phones.
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DropdownButton<int>(
+                        value: _month,
+                        items: List.generate(
+                          12,
+                          (i) => DropdownMenuItem(value: i + 1, child: Text('Month ${i + 1}')),
+                        ),
+                        onChanged: (v) {
+                          setState(() {
+                            _month = v ?? _month;
+                            _computedWorkingDays = null;
+                          });
+                          _loadWorkingDays();
+                        },
+                      ),
+                      const SizedBox(width: 12),
+                      DropdownButton<int>(
+                        value: _year,
+                        items: [
+                          for (var y = 2025; y <= DateTime.now().year; y++)
+                            DropdownMenuItem(value: y, child: Text('$y')),
+                        ],
+                        onChanged: (v) {
+                          setState(() {
+                            _year = v ?? _year;
+                            _computedWorkingDays = null;
+                          });
+                          _loadWorkingDays();
+                        },
+                      ),
+                    ],
                   ),
-                  onChanged: (v) {
-                    setState(() => _month = v ?? _month);
-                    _loadWorkingDays();
-                  },
-                ),
-                const SizedBox(width: 12),
-                DropdownButton<int>(
-                  value: _year,
-                  items: [2025, 2026, 2027]
-                      .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
-                      .toList(),
-                  onChanged: (v) {
-                    setState(() => _year = v ?? _year);
-                    _loadWorkingDays();
-                  },
-                ),
-                const Spacer(),
-                FilledButton.icon(
-                  onPressed: _isGenerating ? null : _generateDraft,
-                  icon: const Icon(Icons.calculate),
-                  label: Text(_isGenerating ? 'Generating...' : 'Generate Draft'),
-                ),
-              ],
+                  FilledButton.icon(
+                    onPressed: _isGenerating ? null : _generateDraft,
+                    icon: const Icon(Icons.calculate),
+                    label: Text(_isGenerating ? 'Generating...' : 'Generate Draft'),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 8),
             Row(
               children: [
                 const Icon(Icons.event_available, size: 18),
                 const SizedBox(width: 6),
-                Text(
-                  _computedWorkingDays == null
-                      ? 'Working days: loading...'
-                      : 'Working days this month (after holidays & weekly offs): '
-                          '$_computedWorkingDays',
+                Expanded(
+                  child: Text(
+                    _computedWorkingDays == null
+                        ? 'Working days: loading...'
+                        : 'Working days in $_month/$_year (after holidays & weekly offs): '
+                            '$_computedWorkingDays',
+                  ),
                 ),
               ],
             ),
@@ -204,28 +344,30 @@ class _PayrollDashboardScreenState extends ConsumerState<PayrollDashboardScreen>
                           return Card(
                             child: ListTile(
                               title: Text('${b['month']}/${b['year']} (v${b['version']})'),
-                              subtitle: Text('Status: $status'),
+                              subtitle: Text(
+                                'Status: $status'
+                                '${b['correctsBatchId'] != null ? ' • Correction' : ''}',
+                              ),
                               trailing: status == 'DRAFT'
                                   ? TextButton(
-                                      onPressed: () => _finalize(b['id'] as String),
+                                      onPressed: _isFinalizing
+                                          ? null
+                                          : () => _finalize(b['id'] as String),
                                       child: const Text('Finalize'),
                                     )
                                   : const Icon(Icons.lock, color: Colors.green),
-                              onTap: () async {
-                                final full = await ref
-                                    .read(payrollRepositoryProvider)
-                                    .getBatch(b['id'] as String);
-                                if (mounted) setState(() => _selectedBatch = full);
-                              },
+                              onTap: () => _openBatch(b['id'] as String),
                             ),
                           );
                         }),
-                        if (snapshots.isNotEmpty) ...[
+                        if (selected != null) ...[
                           const SizedBox(height: 16),
-                          const Text(
-                            'Employee Salary Breakdown',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                          Text(
+                            'Employee Salary Breakdown '
+                            '${selected['month']}/${selected['year']} (v${selected['version']})',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                           ),
+                          ..._notices(selected),
                           ...snapshots.map((s) => Card(
                                 child: Padding(
                                   padding: const EdgeInsets.all(12),
@@ -233,43 +375,25 @@ class _PayrollDashboardScreenState extends ConsumerState<PayrollDashboardScreen>
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'Employee: ${s['employeeId']}',
+                                        personName(s['employee'] as Map<String, dynamic>?),
                                         style: const TextStyle(fontWeight: FontWeight.bold),
                                       ),
                                       const Divider(),
+                                      for (final (label, value) in salaryLines(s))
+                                        _breakdownRow(label, value),
                                       _breakdownRow(
-                                        'Monthly salary',
-                                        'INR ${_money(s['monthlySalary'])}',
-                                      ),
-                                      _breakdownRow(
-                                        'Total working days',
-                                        _count(s['workingDays']),
-                                      ),
-                                      _breakdownRow(
-                                        'Per-day salary',
-                                        'INR ${_perDaySalary(s)}',
-                                      ),
-                                      _breakdownRow(
-                                        'Full-day absences',
-                                        _count(s['absentDays']),
-                                      ),
-                                      _breakdownRow(
-                                        'Half-day absences',
-                                        _count(s['halfAbsentDays']),
-                                      ),
-                                      _breakdownRow(
-                                        'Unpaid leave days',
-                                        _money(s['unpaidLeaveDays']),
-                                      ),
-                                      _breakdownRow(
-                                        'Total deduction',
-                                        'INR ${_money(s['deductionAmount'])}',
-                                      ),
-                                      _breakdownRow(
-                                        'Net payable',
-                                        'INR ${_money(s['netPayable'])}',
+                                        'Net Payable',
+                                        'INR ${money(s['netPayable'])}',
                                         bold: true,
                                       ),
+                                      for (final note in s['notes'] as List<dynamic>? ?? [])
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 4),
+                                          child: Text(
+                                            '$note.',
+                                            style: const TextStyle(color: Colors.deepOrange),
+                                          ),
+                                        ),
                                     ],
                                   ),
                                 ),

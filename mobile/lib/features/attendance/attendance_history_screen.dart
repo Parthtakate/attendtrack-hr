@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_error_mapper.dart';
 import '../../shared/widgets/status_badge.dart';
 import 'attendance_details_screen.dart';
 import 'attendance_repository.dart';
 
 class AttendanceHistoryScreen extends ConsumerStatefulWidget {
-  const AttendanceHistoryScreen({super.key});
+  const AttendanceHistoryScreen({super.key, required this.employeeId});
+
+  /// Needed for HR and supervisors, who would otherwise see the records of others.
+  final String employeeId;
 
   @override
   ConsumerState<AttendanceHistoryScreen> createState() =>
@@ -34,10 +38,14 @@ class _AttendanceHistoryScreenState
     try {
       final list = await ref
           .read(attendanceRepositoryProvider)
-          .getAttendanceHistory(month: _month, year: _year);
+          .getAttendanceHistory(
+            employeeId: widget.employeeId,
+            month: _month,
+            year: _year,
+          );
       if (mounted) setState(() => _items = list);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to load attendance: $e');
+      if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

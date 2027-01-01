@@ -2,17 +2,23 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+import '../../core/network/api_error_mapper.dart';
 import '../../core/network/dio_client.dart';
+import '../auth/auth_repository.dart';
 import 'field_visit_models.dart';
 
 final fieldVisitRepositoryProvider = Provider<FieldVisitRepository>((ref) {
-  return FieldVisitRepository(ref.read(dioClientProvider));
+  return FieldVisitRepository(
+    ref.read(dioClientProvider),
+    () => ref.read(currentUserProvider)?.id,
+  );
 });
 
 class FieldVisitRepository {
-  FieldVisitRepository(this._dio);
+  FieldVisitRepository(this._dio, [this._currentUserId]);
 
   final Dio _dio;
+  final String? Function()? _currentUserId;
   Database? _db;
 
   Future<Database> _getDb() async {
@@ -20,11 +26,12 @@ class FieldVisitRepository {
     final dbPath = await getDatabasesPath();
     _db = await openDatabase(
       p.join(dbPath, 'field_visit_offline_queue.db'),
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE offline_visit_actions (
             id TEXT PRIMARY KEY,
+            user_id TEXT,
             visit_id TEXT NOT NULL,
             status TEXT NOT NULL,
             remarks TEXT,
@@ -41,6 +48,9 @@ class FieldVisitRepository {
           )
         ''');
       },
+      onUpgrade: (db, oldVersion, newVersion) => db.execute(
+        'ALTER TABLE offline_visit_actions ADD COLUMN user_id TEXT',
+      ),
     );
     return _db!;
   }
@@ -54,61 +64,101 @@ class FieldVisitRepository {
     );
   }
 
+  /// Only the signed-in user's, as a phone can be shared.
   Future<List<OfflineVisitAction>> getOfflineActions() async {
     final db = await _getDb();
     final rows = await db.query(
       'offline_visit_actions',
+      where: 'user_id = ?',
+      whereArgs: [_currentUserId?.call() ?? ''],
       orderBy: 'captured_at DESC',
     );
     return rows.map(OfflineVisitAction.fromMap).toList();
   }
 
-  Future<int> syncPendingActions() async {
-    final db = await _getDb();
-    final rows = await db.query(
-      'offline_visit_actions',
-      where: 'sync_status IN (?, ?)',
-      whereArgs: ['PENDING_SYNC', 'SYNC_FAILED'],
-      orderBy: 'captured_at ASC',
-    );
-    int syncedCount = 0;
-    for (final row in rows) {
-      final action = OfflineVisitAction.fromMap(row);
-      try {
-        await updateStatus(
-          visitId: action.visitId,
-          status: FieldVisitStatus.values.firstWhere(
-            (e) => e.name == action.status,
-            orElse: () => FieldVisitStatus.IN_PROGRESS,
-          ),
-          remarks: action.remarks,
-          completionDetails: action.completionDetails,
-          lat: action.lat,
-          lng: action.lng,
-          accuracy: action.accuracy,
-          capturedAt: action.capturedAt,
-          idempotencyKey: action.idempotencyKey,
-          gpsUnavailable: action.gpsUnavailable,
-          gpsFailureReason: action.gpsFailureReason,
-        );
-        await db.update(
-          'offline_visit_actions',
-          {'sync_status': 'SYNCED', 'last_error': null},
-          where: 'id = ?',
-          whereArgs: [action.id],
-        );
-        syncedCount++;
-      } catch (e) {
-        await db.update(
-          'offline_visit_actions',
-          {'sync_status': 'SYNC_FAILED', 'last_error': e.toString()},
-          where: 'id = ?',
-          whereArgs: [action.id],
-        );
+  /// Sends [action], or keeps it on the phone when the API cannot be reached.
+  /// Returns true when it was kept. A refusal is thrown.
+  Future<bool> sendOrQueue(OfflineVisitAction action) async {
+    // Earlier updates of this visit go first, so they cannot overwrite this one
+    // when they are sent later.
+    for (final earlier in await _pendingActions()) {
+      if (earlier.visitId != action.visitId) continue;
+      await _syncAction(earlier);
+      if (earlier.isPending) {
+        await enqueueOfflineAction(action);
+        return true;
       }
     }
-    return syncedCount;
+    try {
+      await _sendAction(action);
+      return false;
+    } catch (e) {
+      if (!ApiErrorMapper.isConnectionFailure(e)) rethrow;
+      await enqueueOfflineAction(action);
+      return true;
+    }
   }
+
+  /// [error] is the first failure, so the screen can say why.
+  Future<({int synced, int failed, Object? error})> syncPendingActions() async {
+    int syncedCount = 0;
+    int failedCount = 0;
+    Object? firstError;
+    final waitingVisits = <String>{};
+    for (final action in await _pendingActions()) {
+      // Updates of one visit must arrive in order.
+      if (waitingVisits.contains(action.visitId)) {
+        failedCount++;
+        continue;
+      }
+      final error = await _syncAction(action);
+      if (error == null) {
+        syncedCount++;
+      } else {
+        failedCount++;
+        firstError ??= error;
+        if (action.isPending) waitingVisits.add(action.visitId);
+      }
+    }
+    return (synced: syncedCount, failed: failedCount, error: firstError);
+  }
+
+  /// Oldest first.
+  Future<List<OfflineVisitAction>> _pendingActions() async =>
+      (await getOfflineActions()).reversed.where((a) => a.isPending).toList();
+
+  /// Sends a queued [action] and records the result. Returns the error, if any.
+  Future<Object?> _syncAction(OfflineVisitAction action) async {
+    Object? error;
+    try {
+      await _sendAction(action);
+      action.syncStatus = 'SYNCED';
+    } catch (e) {
+      error = e;
+      action.syncStatus =
+          ApiErrorMapper.isRefusal(e) ? 'REFUSED' : 'SYNC_FAILED';
+    }
+    action.lastError = error?.toString();
+    await enqueueOfflineAction(action);
+    return error;
+  }
+
+  Future<void> _sendAction(OfflineVisitAction action) => updateStatus(
+        visitId: action.visitId,
+        status: FieldVisitStatus.values.firstWhere(
+          (e) => e.name == action.status,
+          orElse: () => FieldVisitStatus.IN_PROGRESS,
+        ),
+        remarks: action.remarks,
+        completionDetails: action.completionDetails,
+        lat: action.lat,
+        lng: action.lng,
+        accuracy: action.accuracy,
+        capturedAt: action.capturedAt,
+        idempotencyKey: action.idempotencyKey,
+        gpsUnavailable: action.gpsUnavailable,
+        gpsFailureReason: action.gpsFailureReason,
+      );
 
   double? _toDouble(dynamic v) {
     if (v == null) return null;

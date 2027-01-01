@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_error_mapper.dart';
 import '../../shared/widgets/status_badge.dart';
 import '../hr/employees_repository.dart';
+import '../payroll/payroll_labels.dart';
 import 'admin_repository.dart';
 
 class AdminUserManagementScreen extends ConsumerStatefulWidget {
@@ -46,14 +47,23 @@ class _AdminUserManagementScreenState
           .listEmployees(search: _searchCtrl.text.trim());
       if (mounted) setState(() => _users = list);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to load users: $e');
+      if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
+  bool _isEnglishNameValid(String name) {
+    final error = englishNameError(name);
+    if (error != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+    }
+    return error == null;
+  }
+
   Future<void> _openCreateDialog() async {
     final nameCtrl = TextEditingController();
+    final englishNameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final passCtrl = TextEditingController();
     final deptCtrl = TextEditingController();
@@ -72,6 +82,7 @@ class _AdminUserManagementScreenState
                   controller: nameCtrl,
                   decoration: const InputDecoration(labelText: 'Name'),
                 ),
+                EnglishNameField(controller: englishNameCtrl),
                 TextField(
                   controller: phoneCtrl,
                   decoration: const InputDecoration(labelText: 'Phone'),
@@ -125,10 +136,14 @@ class _AdminUserManagementScreenState
       return;
     }
 
+    if (!_isEnglishNameValid(englishNameCtrl.text)) return;
+
     setState(() => _isSubmitting = true);
     try {
       await ref.read(adminRepositoryProvider).createEmployee({
         'name': name,
+        if (englishNameCtrl.text.trim().isNotEmpty)
+          'englishName': englishNameCtrl.text.trim(),
         'phone': phone,
         'password': password,
         'role': role,
@@ -218,21 +233,30 @@ class _AdminUserManagementScreenState
       return;
     }
 
+    await _saveSalary(employeeId, {
+      'salaryType': salaryType,
+      if (salaryType == 'MONTHLY_FIXED') 'monthlySalary': amount,
+      if (salaryType == 'DAILY_WAGE') 'dailyRate': amount,
+      'effectiveFrom': effectiveFrom,
+    });
+  }
+
+  Future<void> _saveSalary(String employeeId, Map<String, dynamic> payload) async {
     setState(() => _isSubmitting = true);
+    var isDateTaken = false;
     try {
-      await ref.read(adminRepositoryProvider).createSalaryConfig(employeeId, {
-        'salaryType': salaryType,
-        if (salaryType == 'MONTHLY_FIXED') 'monthlySalary': amount,
-        if (salaryType == 'DAILY_WAGE') 'dailyRate': amount,
-        'effectiveFrom': effectiveFrom,
-      });
+      final result = await ref
+          .read(adminRepositoryProvider)
+          .createSalaryConfig(employeeId, payload);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Salary configuration saved.')),
         );
+        await showPayrollFinalizedNotice(context, result);
       }
     } catch (e) {
-      if (mounted) {
+      isDateTaken = ApiErrorMapper.codeOf(e) == 'SALARY_DATE_TAKEN';
+      if (mounted && !isDateTaken) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
@@ -240,28 +264,58 @@ class _AdminUserManagementScreenState
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+    if (!isDateTaken || !mounted) return;
+
+    final replace = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Salary Already Set'),
+        content: Text(
+          'There is already a salary entry from ${payload['effectiveFrom']}. '
+          'Replace it with this one? The old entry is kept in the history.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Replace'),
+          ),
+        ],
+      ),
+    );
+    if (replace == true && mounted) {
+      await _saveSalary(employeeId, {...payload, 'replaceExisting': true});
+    }
   }
 
   Future<void> _openEditDialog(Map<String, dynamic> u) async {
     final nameCtrl = TextEditingController(text: u['name']?.toString() ?? '');
+    final englishNameCtrl =
+        TextEditingController(text: u['englishName']?.toString() ?? '');
     final deptCtrl = TextEditingController(text: u['department']?.toString() ?? '');
 
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Edit Employee'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'Name *'),
-            ),
-            TextField(
-              controller: deptCtrl,
-              decoration: const InputDecoration(labelText: 'Department'),
-            ),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: 'Name *'),
+              ),
+              EnglishNameField(controller: englishNameCtrl),
+              TextField(
+                controller: deptCtrl,
+                decoration: const InputDecoration(labelText: 'Department'),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -287,12 +341,16 @@ class _AdminUserManagementScreenState
       return;
     }
 
+    if (!_isEnglishNameValid(englishNameCtrl.text)) return;
+
     setState(() => _isSubmitting = true);
     try {
       await ref.read(adminRepositoryProvider).updateEmployee(
         u['id'] as String,
         {
           'name': name,
+          // Empty removes it.
+          'englishName': englishNameCtrl.text.trim(),
           'department': deptCtrl.text.trim(),
         },
       );

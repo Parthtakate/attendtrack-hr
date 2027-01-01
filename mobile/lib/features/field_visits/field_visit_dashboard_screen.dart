@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:uuid/uuid.dart';
+import '../../core/network/api_error_mapper.dart';
 import '../../core/network/dio_client.dart';
 import 'field_visit_location_picker_screen.dart';
 import 'field_visit_models.dart';
@@ -60,6 +62,15 @@ class _FieldVisitDashboardScreenState
     super.dispose();
   }
 
+  Future<void> _loadPendingCount() async {
+    final offline =
+        await ref.read(fieldVisitRepositoryProvider).getOfflineActions();
+    if (!mounted) return;
+    setState(
+      () => _pendingOfflineCount = offline.where((a) => a.isPending).length,
+    );
+  }
+
   Future<void> _loadVisits() async {
     setState(() {
       _isLoading = true;
@@ -67,19 +78,12 @@ class _FieldVisitDashboardScreenState
     });
     try {
       final repo = ref.read(fieldVisitRepositoryProvider);
+      // First, so the banner also shows when the list cannot load.
+      await _loadPendingCount();
       final list = await repo.listVisits(status: _filterStatus);
-      final offline = await repo.getOfflineActions();
-      final pendingCount = offline
-          .where((a) => a.syncStatus == 'PENDING_SYNC' || a.syncStatus == 'SYNC_FAILED')
-          .length;
-      if (mounted) {
-        setState(() {
-          _visits = list;
-          _pendingOfflineCount = pendingCount;
-        });
-      }
+      if (mounted) setState(() => _visits = list);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to load field visits: $e');
+      if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -113,17 +117,28 @@ class _FieldVisitDashboardScreenState
     if (_isSyncing) return;
     setState(() => _isSyncing = true);
     try {
-      final synced = await ref.read(fieldVisitRepositoryProvider).syncPendingActions();
+      final result = await ref.read(fieldVisitRepositoryProvider).syncPendingActions();
+      final error = result.error;
+      final message = error == null
+          ? 'Synced ${result.synced} pending offline visit action(s).'
+          : '${result.synced > 0 ? 'Synced ${result.synced}. ' : ''}'
+              '${result.failed} offline visit action(s) could not be synced. '
+              '${ApiErrorMapper.toFriendlyMessage(error)}';
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Synced $synced pending offline visit action(s).')),
+          SnackBar(content: Text(message)),
         );
       }
-      await _loadVisits();
+      if (error != null && ApiErrorMapper.isConnectionFailure(error)) {
+        // Still offline: keep the list, so other visits can be opened.
+        await _loadPendingCount();
+      } else {
+        await _loadVisits();
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Sync failed: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
     } finally {
@@ -131,8 +146,8 @@ class _FieldVisitDashboardScreenState
     }
   }
 
-  void _openVisitDetails(FieldVisit visit) {
-    Navigator.push(
+  Future<void> _openVisitDetails(FieldVisit visit) async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => FieldVisitDetailScreen(
@@ -142,9 +157,19 @@ class _FieldVisitDashboardScreenState
           canUpdateStatus:
               _isEmployee && visit.employeeId == widget.currentUserId,
           onUpdated: _loadVisits,
+          onQueued: (action) {
+            // The list cannot reload now, so show what the user saved.
+            visit
+              ..status = FieldVisitStatus.values.byName(action.status)
+              ..remarks = action.remarks
+              ..completionDetails = action.completionDetails;
+            _loadPendingCount();
+          },
         ),
       ),
     );
+    // Saving may have sent earlier updates of this visit too.
+    if (mounted) await _loadPendingCount();
   }
 
   @override
@@ -267,6 +292,7 @@ class FieldVisitDetailScreen extends ConsumerStatefulWidget {
     required this.canAssign,
     required this.canUpdateStatus,
     required this.onUpdated,
+    required this.onQueued,
   });
 
   final String visitId;
@@ -274,6 +300,7 @@ class FieldVisitDetailScreen extends ConsumerStatefulWidget {
   final bool canAssign;
   final bool canUpdateStatus;
   final VoidCallback onUpdated;
+  final ValueChanged<OfflineVisitAction> onQueued;
 
   @override
   ConsumerState<FieldVisitDetailScreen> createState() =>
@@ -327,18 +354,39 @@ class _FieldVisitDetailScreenState
     if (_isSaving) return;
     setState(() => _isSaving = true);
     try {
-      await ref.read(fieldVisitRepositoryProvider).updateStatus(
-            visitId: _visit.id,
-            status: _status,
-            remarks: _remarksCtrl.text.trim(),
-            completionDetails: _completionCtrl.text.trim(),
+      final id = const Uuid().v4();
+      final action = OfflineVisitAction(
+        id: id,
+        userId: _visit.employeeId,
+        visitId: _visit.id,
+        status: _status.name,
+        remarks: _remarksCtrl.text.trim(),
+        completionDetails: _completionCtrl.text.trim(),
+        capturedAt: DateTime.now().toUtc().toIso8601String(),
+        idempotencyKey: id,
+      );
+      final queued =
+          await ref.read(fieldVisitRepositoryProvider).sendOrQueue(action);
+      if (queued) {
+        widget.onQueued(action);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Could not send now. Your update is saved on this phone and '
+                'will be sent later.',
+              ),
+            ),
           );
-      widget.onUpdated();
+        }
+      } else {
+        widget.onUpdated();
+      }
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Update failed: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
     } finally {
@@ -503,7 +551,7 @@ class _CreateFieldVisitScreenState
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _geoError = 'Geocoding failed: $e');
+        setState(() => _geoError = ApiErrorMapper.toFriendlyMessage(e));
       }
     } finally {
       if (mounted) setState(() => _geocoding = false);
@@ -557,7 +605,7 @@ class _CreateFieldVisitScreenState
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to assign visit: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
     } finally {

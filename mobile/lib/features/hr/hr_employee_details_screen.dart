@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_error_mapper.dart';
+import '../payroll/payroll_labels.dart';
 import 'employees_repository.dart';
 
 class HrEmployeeDetailsScreen extends ConsumerStatefulWidget {
@@ -35,7 +37,7 @@ class _HrEmployeeDetailsScreenState
           .getEmployee(widget.employeeId);
       if (mounted) setState(() => _emp = data);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to load details: $e');
+      if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -173,7 +175,7 @@ class _HrEmployeeDetailsScreenState
 
     if (saved != true || !mounted) return;
     try {
-      await ref.read(employeesRepositoryProvider).updateEmployee(
+      final result = await ref.read(employeesRepositoryProvider).updateEmployee(
         widget.employeeId,
         {
           'dateOfJoining': joining == null ? null : _iso(joining!),
@@ -185,11 +187,66 @@ class _HrEmployeeDetailsScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Employment dates updated')),
         );
+        await showPayrollFinalizedNotice(context, result);
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to update employment dates: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
+        );
+      }
+    }
+  }
+
+  Future<void> _editEnglishName() async {
+    final nameCtrl =
+        TextEditingController(text: _emp?['englishName']?.toString() ?? '');
+    String? nameError;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('English Name'),
+          content: EnglishNameField(controller: nameCtrl, errorText: nameError),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final error = englishNameError(nameCtrl.text);
+                if (error != null) {
+                  setDialogState(() => nameError = error);
+                  return;
+                }
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (saved != true || !mounted) return;
+    try {
+      await ref.read(employeesRepositoryProvider).updateEmployee(
+        widget.employeeId,
+        // Empty removes it.
+        {'englishName': nameCtrl.text.trim()},
+      );
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('English name updated')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
     }
@@ -216,6 +273,15 @@ class _HrEmployeeDetailsScreenState
                           ListTile(
                             title: const Text('Name'),
                             subtitle: Text('${_emp?['name']}'),
+                          ),
+                          ListTile(
+                            title: const Text('English Name'),
+                            subtitle: Text('${_emp?['englishName'] ?? '--'}'),
+                            trailing: IconButton(
+                              tooltip: 'Edit English name',
+                              icon: const Icon(Icons.edit),
+                              onPressed: _editEnglishName,
+                            ),
                           ),
                           ListTile(
                             title: const Text('Employee Code'),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_error_mapper.dart';
 import '../../shared/widgets/status_badge.dart';
 import 'employees_repository.dart';
 import 'hr_employee_details_screen.dart';
@@ -41,7 +42,7 @@ class _HrEmployeeListScreenState extends ConsumerState<HrEmployeeListScreen> {
           .listEmployees(search: _searchCtrl.text.trim());
       if (mounted) setState(() => _employees = list);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to load employees: $e');
+      if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

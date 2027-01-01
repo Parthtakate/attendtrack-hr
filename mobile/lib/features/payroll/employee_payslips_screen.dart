@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/network/api_error_mapper.dart';
+import 'payroll_labels.dart';
 import 'payroll_repository.dart';
 import 'payslip_details_screen.dart';
 
@@ -37,7 +39,7 @@ class _EmployeePayslipsScreenState
           .getEmployeePayslips(widget.employeeId);
       if (mounted) setState(() => _payslips = list);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to load payslips: $e');
+      if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -53,7 +55,7 @@ class _EmployeePayslipsScreenState
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to open payslip: $e')),
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
       }
     }
@@ -90,9 +92,10 @@ class _EmployeePayslipsScreenState
                           'Payslip ${batch['month']}/${batch['year']} (v${batch['version']})',
                         ),
                         subtitle: Text(
+                          '${item['isReplaced'] == true ? 'Replaced by a later correction\n' : ''}'
                           'Working days: ${item['workingDays']} | '
-                          'Deduction: INR ${item['deductionAmount']} | '
-                          'Net Payable: INR ${item['netPayable']}',
+                          'Deduction: INR ${money(item['deductionAmount'])} | '
+                          'Net Payable: INR ${money(item['netPayable'])}',
                         ),
                         onTap: () => Navigator.push(
                           context,

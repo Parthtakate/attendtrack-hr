@@ -12,5 +12,5 @@
 - tapOn:
     text: "Sign In"
 - extendedWaitUntil:
-    visible: "Leave Management"
+    visible: "My Leave"
     timeout: 30000

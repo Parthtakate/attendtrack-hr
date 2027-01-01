@@ -1,8 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { JwtModule } from '@nestjs/jwt';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import { LoggerModule } from 'nestjs-pino';
+import { PersonThrottlerGuard, REQUEST_LIMITS } from './common/guards/person-throttler.guard';
+import { checkJwtSecrets } from './common/jwt-secrets';
 import { PrismaModule } from './prisma/prisma.module';
 import { R2Module } from './common/storage/r2.module';
 import { FcmModule } from './common/notifications/fcm.module';
@@ -21,18 +24,14 @@ import { ReportsModule } from './modules/reports/reports.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({ isGlobal: true, validate: checkJwtSecrets }),
     LoggerModule.forRoot({
       pinoHttp: {
         level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
       },
     }),
-    ThrottlerModule.forRoot([
-      {
-        ttl: 60000,
-        limit: 60,
-      },
-    ]),
+    ThrottlerModule.forRoot(REQUEST_LIMITS),
+    JwtModule.register({}),
     PrismaModule,
     R2Module,
     FcmModule,
@@ -52,7 +51,7 @@ import { ReportsModule } from './modules/reports/reports.module';
   providers: [
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: PersonThrottlerGuard,
     },
   ],
 })

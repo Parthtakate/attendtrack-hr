@@ -1,8 +1,12 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:uuid/uuid.dart';
+import '../network/dio_client.dart';
 
 @pragma('vm:entry-point')
 void startLocationCallback() {
@@ -11,20 +15,64 @@ void startLocationCallback() {
 
 class LocationTaskHandler extends TaskHandler {
   static const _uuid = Uuid();
+  // Tracking runs apart from the app's screens, so it needs its own API client.
+  final _container = ProviderContainer();
   String? _attendanceId;
   String? _baseUrl;
   String? _accessToken;
+  DateTime? _checkInAt;
+  StreamSubscription<ServiceStatus>? _locationSwitch;
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
     _attendanceId = await FlutterForegroundTask.getData<String>(key: 'attendanceId');
     _baseUrl = await FlutterForegroundTask.getData<String>(key: 'baseUrl');
     _accessToken = await FlutterForegroundTask.getData<String>(key: 'accessToken');
+    _checkInAt = DateTime.tryParse(
+      await FlutterForegroundTask.getData<String>(key: 'checkInAt') ?? '',
+    );
+    // Android restarts tracking by itself, also when the shift is over by then.
+    if (_isShiftOver) {
+      unawaited(_stop());
+      return;
+    }
+    _container.read(accessTokenProvider.notifier).state = _accessToken;
+    final deviceId = await FlutterForegroundTask.getData<String>(key: 'deviceId');
+    if (deviceId != null) {
+      _container.read(deviceIdProvider.notifier).state = deviceId;
+    }
+    _locationSwitch = Geolocator.getServiceStatusStream().listen(
+      (_) => ForegroundLocationService.updateNotification(),
+      onError: (_) {},
+    );
+    // Android restarts tracking when precise location is switched off. Not awaited,
+    // because the pings only begin when this method is done.
+    unawaited(ForegroundLocationService.updateNotification());
   }
 
   @override
   void onRepeatEvent(DateTime timestamp) {
+    if (_isShiftOver) {
+      unawaited(_stop());
+      return;
+    }
+    unawaited(ForegroundLocationService.updateNotification());
     unawaited(_sendLocationPing());
+  }
+
+  bool get _isShiftOver =>
+      _checkInAt != null && ForegroundLocationService.isShiftOver(_checkInAt!);
+
+  Future<void> _stop() async {
+    try {
+      // A new check-in may have taken over the tracking in the meantime.
+      if (_attendanceId != null &&
+          await ForegroundLocationService.isTracking(_attendanceId!)) {
+        await ForegroundLocationService.stop();
+      }
+    } catch (_) {
+      // The next cycle will retry.
+    }
   }
 
   Future<void> _sendLocationPing() async {
@@ -51,7 +99,8 @@ class LocationTaskHandler extends TaskHandler {
 
       if (position.accuracy > 100) return;
 
-      final dio = Dio(BaseOptions(baseUrl: _baseUrl!));
+      // The access token expires between pings; this client renews it when needed.
+      final dio = _container.read(dioClientProvider)..options.baseUrl = _baseUrl!;
       await dio.post<void>(
         '/location/ping',
         data: {
@@ -61,29 +110,52 @@ class LocationTaskHandler extends TaskHandler {
           'accuracy': position.accuracy,
           'clientAt': DateTime.now().toUtc().toIso8601String(),
         },
-        options: Options(
-          headers: {
-            'Authorization': 'Bearer $_accessToken',
-            'x-idempotency-key': _uuid.v4(),
-          },
-        ),
+        options: Options(headers: {'x-idempotency-key': _uuid.v4()}),
       );
+    } on DioException catch (e) {
+      // Checked out by HR, or open for too long: no location is accepted any more.
+      if (e.response?.statusCode == 409) await _stop();
     } catch (_) {
-      // Next hourly cycle will retry; server-side 90-min health check alerts if needed.
+      // The next cycle will retry; the server alerts when nothing arrives for 70 minutes.
     }
   }
 
   @override
-  Future<void> onDestroy(DateTime timestamp) async {}
+  Future<void> onDestroy(DateTime timestamp) async {
+    await _locationSwitch?.cancel();
+    _container.dispose();
+  }
 }
 
 class ForegroundLocationService {
+  /// Also shown to employees, on the tracking status screen.
+  static const intervalMinutes = 30;
+
+  /// A shift that is open for longer is a forgotten check-out, so tracking ends.
+  /// The server uses the same limit. Also shown to employees.
+  static const maxShiftHours = 16;
+
+  static bool isShiftOver(DateTime checkInAt) =>
+      DateTime.now().difference(checkInAt) > const Duration(hours: maxShiftHours);
+
+  static const approximateOnlyMessage =
+      'Precise location is off, so your location is not recorded. '
+      'Enable it in app settings.';
+
+  static const locationOffMessage =
+      'Location services are disabled, so your location is not recorded. '
+      'Please enable GPS.';
+
+  static const _trackingMessage = 'AttendTrack is tracking your location';
+  static const _notificationKey = 'notificationText';
+
   static void init() {
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'attendtrack_location_channel',
         channelName: 'AttendTrack Location Service',
-        channelDescription: 'Hourly location telemetry while checked in',
+        channelDescription:
+            'Location telemetry every $intervalMinutes minutes while checked in',
         channelImportance: NotificationChannelImportance.LOW,
         priority: NotificationPriority.LOW,
       ),
@@ -92,8 +164,10 @@ class ForegroundLocationService {
         playSound: false,
       ),
       foregroundTaskOptions: ForegroundTaskOptions(
-        eventAction: ForegroundTaskEventAction.repeat(1800000), // 30 minutes
-        autoRunOnBoot: true,
+        eventAction: ForegroundTaskEventAction.repeat(intervalMinutes * 60 * 1000),
+        // Android blocks location tracking started at boot without "Allow all the time",
+        // and the app would crash.
+        autoRunOnBoot: false,
         allowWakeLock: true,
         allowWifiLock: true,
       ),
@@ -104,26 +178,110 @@ class ForegroundLocationService {
     required String attendanceId,
     required String baseUrl,
     required String accessToken,
+    required String deviceId,
+    required DateTime checkInAt,
   }) async {
+    // Android closes the app if tracking starts without this permission, or while
+    // the app is off screen.
+    final permission = await Geolocator.checkPermission();
+    if (permission != LocationPermission.always &&
+        permission != LocationPermission.whileInUse) {
+      throw const PermissionDeniedException('Location permission denied.');
+    }
+    await _askToShowNotification();
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
+      throw StateError('The app is off screen.');
+    }
+
     await FlutterForegroundTask.saveData(key: 'attendanceId', value: attendanceId);
     await FlutterForegroundTask.saveData(key: 'baseUrl', value: baseUrl);
     await FlutterForegroundTask.saveData(key: 'accessToken', value: accessToken);
+    await FlutterForegroundTask.saveData(key: 'deviceId', value: deviceId);
+    await FlutterForegroundTask.saveData(
+      key: 'checkInAt',
+      value: checkInAt.toUtc().toIso8601String(),
+    );
 
     if (await FlutterForegroundTask.isRunningService) {
-      await FlutterForegroundTask.restartService();
+      _throwIfFailed(await FlutterForegroundTask.restartService());
       return;
     }
 
-    await FlutterForegroundTask.startService(
-      notificationTitle: 'AttendTrack HR',
-      notificationText: 'AttendTrack is tracking your location',
-      callback: startLocationCallback,
+    await FlutterForegroundTask.saveData(
+      key: _notificationKey,
+      value: _trackingMessage,
+    );
+    _throwIfFailed(
+      await FlutterForegroundTask.startService(
+        notificationTitle: 'AttendTrack HR',
+        notificationText: _trackingMessage,
+        callback: startLocationCallback,
+      ),
     );
   }
 
-  static Future<void> stop() async {
-    if (await FlutterForegroundTask.isRunningService) {
-      await FlutterForegroundTask.stopService();
+  /// With only approximate location, no reading is accurate enough to be used.
+  static Future<bool> isApproximateOnly() async {
+    try {
+      return await Geolocator.getLocationAccuracy() ==
+          LocationAccuracyStatus.reduced;
+    } on PlatformException {
+      return false; // There is no location permission at all.
     }
+  }
+
+  /// Why no location is recorded although tracking is running, if there is a reason.
+  static Future<String?> recordingProblem() async {
+    if (!await Geolocator.isLocationServiceEnabled()) return locationOffMessage;
+    return await isApproximateOnly() ? approximateOnlyMessage : null;
+  }
+
+  /// Makes the tracking notification say whether the location is recorded.
+  static Future<void> updateNotification() async {
+    try {
+      final text = await recordingProblem() ?? _trackingMessage;
+      // The plugin can mix up an update and a stop, so only update when needed.
+      if (text ==
+          await FlutterForegroundTask.getData<String>(key: _notificationKey)) {
+        return;
+      }
+      _throwIfFailed(
+        await FlutterForegroundTask.updateService(notificationText: text),
+      );
+      await FlutterForegroundTask.saveData(key: _notificationKey, value: text);
+    } catch (_) {
+      // Tried again at the next change, ping or opening of the app.
+    }
+  }
+
+  /// Whether tracking is running for this shift.
+  static Future<bool> isTracking(String attendanceId) async =>
+      await FlutterForegroundTask.isRunningService &&
+      await FlutterForegroundTask.getData<String>(key: 'attendanceId') ==
+          attendanceId;
+
+  /// Android 13 and newer hide the tracking notification until it is allowed.
+  /// Tracking works either way, so a refusal is not a failure.
+  static Future<void> _askToShowNotification() async {
+    try {
+      if (await FlutterForegroundTask.checkNotificationPermission() ==
+          NotificationPermission.denied) {
+        await FlutterForegroundTask.requestNotificationPermission();
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> stop() async {
+    // A notification update at the same moment can cancel the stop, so try twice.
+    for (var attempt = 1; await FlutterForegroundTask.isRunningService; attempt++) {
+      final result = await FlutterForegroundTask.stopService();
+      if (attempt > 1) _throwIfFailed(result);
+    }
+  }
+
+  /// The plugin returns failures instead of throwing them.
+  static void _throwIfFailed(ServiceRequestResult result) {
+    if (result is ServiceRequestFailure) throw result.error;
   }
 }

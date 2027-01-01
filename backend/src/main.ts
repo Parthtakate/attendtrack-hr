@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
@@ -7,10 +8,14 @@ import { ResponseInterceptor } from './common/interceptors/response.interceptor'
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
 
   app.useLogger(app.get(Logger));
   app.setGlobalPrefix('api/v1');
+
+  // Behind a proxy every request seems to come from the proxy; this gives the real address.
+  const defaultHops = process.env.NODE_ENV === 'production' ? 1 : 0;
+  app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? defaultHops));
 
   app.useGlobalPipes(
     new ValidationPipe({

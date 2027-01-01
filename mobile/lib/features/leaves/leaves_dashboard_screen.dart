@@ -1,16 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/api_error_mapper.dart';
+import '../../shared/widgets/status_badge.dart';
+import 'apply_leave_screen.dart';
+import 'leave_details_screen.dart';
+import 'leave_labels.dart';
 import 'leaves_repository.dart';
 
+enum LeaveView {
+  own('My Leave'),
+  team('Team Leave'),
+  company('Leave Requests');
+
+  const LeaveView(this.title);
+
+  final String title;
+}
+
+/// The leave of one person, of a supervisor's team, or of the whole company.
 class LeavesDashboardScreen extends ConsumerStatefulWidget {
   const LeavesDashboardScreen({
     super.key,
     required this.currentUserId,
     required this.currentUserRole,
+    required this.view,
   });
 
   final String currentUserId;
   final String currentUserRole;
+  final LeaveView view;
 
   @override
   ConsumerState<LeavesDashboardScreen> createState() =>
@@ -18,16 +36,19 @@ class LeavesDashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _LeavesDashboardScreenState extends ConsumerState<LeavesDashboardScreen> {
+  static const _cancelRequests = 'CANCEL_REQUESTED';
+
   bool _isLoading = true;
+  bool _isLoadingMore = false;
   String? _error;
   List<Map<String, dynamic>> _balances = [];
   List<Map<String, dynamic>> _leaves = [];
-  String? _selectedStatus;
+  int _total = 0;
+  int _page = 1;
+  int _requests = 0;
+  late String? _filter = widget.view == LeaveView.company ? 'PENDING' : null;
 
-  bool get _isHrOrAdmin =>
-      widget.currentUserRole == 'HR' || widget.currentUserRole == 'ADMIN';
-
-  bool get _isSupervisor => widget.currentUserRole == 'SUPERVISOR';
+  bool get _isOwn => widget.view == LeaveView.own;
 
   @override
   void initState() {
@@ -35,274 +56,242 @@ class _LeavesDashboardScreenState extends ConsumerState<LeavesDashboardScreen> {
     _loadData();
   }
 
+  Future<ListPage> _getPage(int page) =>
+      ref.read(leavesRepositoryProvider).getLeaves(
+            employeeId: _isOwn ? widget.currentUserId : null,
+            status: _filter == _cancelRequests ? null : _filter,
+            cancelRequested: _filter == _cancelRequests,
+            page: page,
+          );
+
   Future<void> _loadData() async {
+    if (!mounted) return;
+    final request = ++_requests;
     setState(() {
       _isLoading = true;
       _error = null;
     });
     try {
-      final repo = ref.read(leavesRepositoryProvider);
-      final year = DateTime.now().year;
-      final balancesFuture = _isHrOrAdmin || _isSupervisor
-          ? Future.value(<Map<String, dynamic>>[])
-          : repo.getBalances(widget.currentUserId, year);
-      final leavesFuture = repo.getLeaves(
-        status: _isHrOrAdmin ? _selectedStatus : null,
-      );
-
-      final results = await Future.wait([balancesFuture, leavesFuture]);
-      if (!mounted) return;
+      final balances = _isOwn
+          ? await ref
+              .read(leavesRepositoryProvider)
+              .getBalances(widget.currentUserId, DateTime.now().year)
+          : <Map<String, dynamic>>[];
+      final page = await _getPage(1);
+      // Another filter may have been chosen in the meantime.
+      if (!mounted || request != _requests) return;
       setState(() {
-        _balances = results[0];
-        _leaves = results[1];
+        _balances = balances;
+        _leaves = page.items;
+        _total = page.total;
+        _page = 1;
       });
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _error = 'Failed to load leaves: $e');
+      if (mounted && request == _requests) {
+        setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
+      }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted && request == _requests) setState(() => _isLoading = false);
     }
   }
 
-  Future<void> _reviewLeave(String leaveId, bool approve) async {
-    final noteController = TextEditingController();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(approve ? 'Approve Leave' : 'Reject Leave'),
-        content: TextField(
-          controller: noteController,
-          decoration: const InputDecoration(
-            labelText: 'Review Note (optional)',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(approve ? 'Approve' : 'Reject'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-
-    final repo = ref.read(leavesRepositoryProvider);
-    if (approve) {
-      await repo.approveLeave(leaveId, reviewNote: noteController.text.trim());
-    } else {
-      await repo.rejectLeave(leaveId, reviewNote: noteController.text.trim());
-    }
-    await _loadData();
-  }
-
-  Future<void> _openApplyDialog() async {
-    String type = 'CASUAL';
-    bool isHalfDay = false;
-    final startCtrl = TextEditingController(
-      text: DateTime.now().toIso8601String().substring(0, 10),
-    );
-    final endCtrl = TextEditingController(
-      text: DateTime.now().toIso8601String().substring(0, 10),
-    );
-    final reasonCtrl = TextEditingController();
-
-    final submitted = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Apply Leave'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: type,
-                  items: const [
-                    DropdownMenuItem(value: 'CASUAL', child: Text('Casual')),
-                    DropdownMenuItem(value: 'SICK', child: Text('Sick')),
-                    DropdownMenuItem(value: 'EARNED', child: Text('Earned')),
-                    DropdownMenuItem(value: 'UNPAID', child: Text('Unpaid')),
-                  ],
-                  onChanged: (v) => setDialogState(() => type = v ?? 'CASUAL'),
-                  decoration: const InputDecoration(labelText: 'Leave Type'),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: startCtrl,
-                  decoration: const InputDecoration(labelText: 'Start (YYYY-MM-DD)'),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: endCtrl,
-                  decoration: const InputDecoration(labelText: 'End (YYYY-MM-DD)'),
-                ),
-                CheckboxListTile(
-                  value: isHalfDay,
-                  onChanged: (v) => setDialogState(() => isHalfDay = v ?? false),
-                  title: const Text('Half Day'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-                TextField(
-                  controller: reasonCtrl,
-                  decoration: const InputDecoration(labelText: 'Reason'),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Submit'),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (submitted != true) return;
-
-    await ref.read(leavesRepositoryProvider).applyLeave(
-          type: type,
-          startDate: startCtrl.text.trim(),
-          endDate: endCtrl.text.trim(),
-          isHalfDay: isHalfDay,
-          reason: reasonCtrl.text.trim(),
+  Future<void> _loadMore() async {
+    if (_isLoadingMore) return;
+    final request = _requests;
+    setState(() => _isLoadingMore = true);
+    try {
+      final page = await _getPage(_page + 1);
+      if (!mounted || request != _requests) return;
+      setState(() {
+        final known = _leaves.map((l) => l['id']).toSet();
+        _leaves = [
+          ..._leaves,
+          ...page.items.where((l) => !known.contains(l['id']))
+        ];
+        _total = page.total;
+        _page++;
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
         );
-    await _loadData();
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingMore = false);
+    }
+  }
+
+  Future<void> _apply() async {
+    final submitted = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const ApplyLeaveScreen()),
+    );
+    if (submitted == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Leave request sent.')),
+      );
+      await _loadData();
+    }
+  }
+
+  Future<void> _open(String leaveId) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LeaveDetailsScreen(
+          leaveId: leaveId,
+          currentUserId: widget.currentUserId,
+          currentUserRole: widget.currentUserRole,
+          onUpdated: _loadData,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = _isHrOrAdmin
-        ? 'HR Pending Leaves'
-        : _isSupervisor
-            ? 'Team Leaves (Read-Only)'
-            : 'My Leaves';
-
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      floatingActionButton: (!_isHrOrAdmin && !_isSupervisor)
+      appBar: AppBar(title: Text(widget.view.title)),
+      floatingActionButton: _isOwn
           ? FloatingActionButton.extended(
-              onPressed: _openApplyDialog,
+              onPressed: _apply,
               icon: const Icon(Icons.add),
               label: const Text('Apply Leave'),
             )
           : null,
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(child: Text(_error!, style: const TextStyle(color: Colors.red)))
-              : RefreshIndicator(
-                  onRefresh: _loadData,
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      if (_isHrOrAdmin) ...[
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            for (final entry in const <String?, String>{
-                              null: 'All',
-                              'PENDING': 'Pending',
-                              'APPROVED': 'Approved',
-                              'REJECTED': 'Rejected',
-                            }.entries)
-                              ChoiceChip(
-                                label: Text(entry.value),
-                                selected: _selectedStatus == entry.key,
-                                onSelected: (_) {
-                                  setState(() => _selectedStatus = entry.key);
-                                  _loadData();
-                                },
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      if (_balances.isNotEmpty) ...[
-                        const Text(
-                          'Leave Balances',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: _balances.map((b) {
-                            final allowed = b['totalAllowed'] ?? 0;
-                            final used = b['used'] ?? 0;
-                            return Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Column(
-                                  children: [
-                                    Text(
-                                      '${b['leaveType']}',
-                                      style: const TextStyle(fontWeight: FontWeight.bold),
-                                    ),
-                                    Text('Used: $used / $allowed'),
-                                  ],
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-                      const Text(
-                        'Leave Requests',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 8),
-                      if (_leaves.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 24),
-                          child: Center(child: Text('No leave requests found.')),
-                        )
-                      else
-                        ..._leaves.map((lv) {
-                          final id = lv['id'] as String;
-                          final status = lv['status'] as String;
-                          return Card(
-                            child: ListTile(
-                              title: Text('${lv['type']} • $status'),
-                              subtitle: Text(
-                                '${(lv['startDate'] as String).substring(0, 10)} → '
-                                '${(lv['endDate'] as String).substring(0, 10)}'
-                                '${lv['reason'] != null ? '\n${lv['reason']}' : ''}',
-                              ),
-                              trailing: _isHrOrAdmin && status == 'PENDING'
-                                  ? Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          tooltip: 'Approve Leave',
-                                          icon: const Icon(Icons.check, color: Colors.green),
-                                          onPressed: () => _reviewLeave(id, true),
-                                        ),
-                                        IconButton(
-                                          tooltip: 'Reject Leave',
-                                          icon: const Icon(Icons.close, color: Colors.red),
-                                          onPressed: () => _reviewLeave(id, false),
-                                        ),
-                                      ],
-                                    )
-                                  : null,
-                            ),
-                          );
-                        }),
-                    ],
+      body: Column(
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Row(
+              spacing: 8,
+              children: [
+                for (final entry in <String?, String>{
+                  null: 'All',
+                  'PENDING': 'Pending',
+                  if (widget.view == LeaveView.company)
+                    _cancelRequests: 'Asked to Cancel',
+                  'APPROVED': 'Approved',
+                  'REJECTED': 'Rejected',
+                  'CANCELLED': 'Cancelled',
+                }.entries)
+                  FilterChip(
+                    label: Text(entry.value),
+                    selected: _filter == entry.key,
+                    onSelected: (_) {
+                      _filter = entry.key;
+                      _loadData();
+                    },
                   ),
-                ),
+              ],
+            ),
+          ),
+          Expanded(child: _buildBody()),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) return const Center(child: CircularProgressIndicator());
+    if (_error != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(_error!, style: const TextStyle(color: Colors.red)),
+            const SizedBox(height: 8),
+            FilledButton(onPressed: _loadData, child: const Text('Retry')),
+          ],
+        ),
+      );
+    }
+    if (!_isOwn && _leaves.isEmpty) {
+      return const Center(child: Text('No leave requests found.'));
+    }
+    return RefreshIndicator(
+      onRefresh: _loadData,
+      child: ListView(
+        // The last request must not hide behind the button.
+        padding: EdgeInsets.fromLTRB(16, 12, 16, _isOwn ? 88 : 16),
+        children: [
+          if (_isOwn) ...[
+            Text(
+              'Leave Balances ${DateTime.now().year}',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            for (final balance in _balances) _buildBalance(balance),
+            const SizedBox(height: 16),
+            const Text(
+              'Leave Requests',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (_leaves.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: Text('No leave requests found.')),
+            ),
+          for (final leave in _leaves) _buildLeave(leave),
+          if (_leaves.length < _total)
+            Center(
+              child: TextButton(
+                onPressed: _isLoadingMore ? null : _loadMore,
+                child: Text(_isLoadingMore ? 'Loading...' : 'Show More'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBalance(Map<String, dynamic> balance) {
+    final isSet = balance['isSet'] == true;
+    final pending = balance['pending'] as num? ?? 0;
+    return Card(
+      child: ListTile(
+        title: Text(leaveTypeName(balance['leaveType'])),
+        subtitle: Text(
+          isSet
+              ? 'Used ${dayCount(balance['used'])} of ${daysText(balance['totalAllowed'])}'
+                  '${pending > 0 ? ' • ${dayCount(pending)} waiting for approval' : ''}'
+              : 'HR has not set this up yet.',
+        ),
+        trailing: isSet ? Text('${daysText(balance['available'])} left') : null,
+      ),
+    );
+  }
+
+  Widget _buildLeave(Map<String, dynamic> leave) {
+    final asksToCancel =
+        leave['status'] == 'APPROVED' && leave['cancelRequestedAt'] != null;
+    final details = [
+      if (!_isOwn) leaveTypeName(leave['type']),
+      leavePeriod(leave),
+      if (asksToCancel) 'Asked to Cancel',
+      if (leave['reason'] != null) leave['reason'],
+    ];
+    return Card(
+      child: ListTile(
+        isThreeLine: details.length > 1,
+        title: Text(
+          _isOwn
+              ? leaveTypeName(leave['type'])
+              : personName(leave['employee'] as Map<String, dynamic>?),
+        ),
+        // A long reason is complete in the details.
+        subtitle: Text(
+          details.join('\n'),
+          maxLines: 5,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: StatusBadge(status: leave['status'] as String),
+        onTap: () => _open(leave['id'] as String),
+      ),
     );
   }
 }

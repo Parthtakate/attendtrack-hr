@@ -6,16 +6,32 @@ import {
   IsBoolean,
   IsNumber,
   Matches,
+  MaxLength,
   MinLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Role, SalaryType } from '@prisma/client';
+import { ENGLISH_NAME } from '../../../common/english-name';
 
 const ISO_DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
-export class CreateEmployeeDto {
+/** The name for payroll in English letters. Null or empty text removes it. */
+class EnglishNameDto {
+  @ApiPropertyOptional({ example: 'Rahul Sharma', nullable: true })
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.normalize('NFC').trim().replace(/\s+/g, ' ') || null : value,
+  )
+  @IsString()
+  @MaxLength(100, { message: 'The English name is too long' })
+  @Matches(ENGLISH_NAME, { message: 'Write the English name in English letters' })
+  englishName?: string | null;
+}
+
+export class CreateEmployeeDto extends EnglishNameDto {
   @ApiPropertyOptional({ example: 'EMP-101' })
   @IsOptional()
   @IsString()
@@ -71,7 +87,7 @@ export class CreateEmployeeDto {
   exitDate?: string | null;
 }
 
-export class UpdateEmployeeDto {
+export class UpdateEmployeeDto extends EnglishNameDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -121,27 +137,36 @@ export class AssignSupervisorDto {
   supervisorId!: string;
 }
 
+const isFor = (type: SalaryType) => (dto: CreateSalaryConfigDto) => dto.salaryType === type;
+
 export class CreateSalaryConfigDto {
   @ApiProperty({ enum: SalaryType })
   @IsEnum(SalaryType)
   salaryType!: SalaryType;
 
   @ApiPropertyOptional({ example: 26000 })
-  @IsOptional()
+  @ValidateIf(isFor(SalaryType.MONTHLY_FIXED))
   @Type(() => Number)
-  @IsNumber()
-  @Min(0)
+  @IsNumber({}, { message: 'Enter the monthly salary' })
+  @Min(0.01, { message: 'The salary must be more than 0' })
   monthlySalary?: number;
 
   @ApiPropertyOptional({ example: 800 })
-  @IsOptional()
+  @ValidateIf(isFor(SalaryType.DAILY_WAGE))
   @Type(() => Number)
-  @IsNumber()
-  @Min(0)
+  @IsNumber({}, { message: 'Enter the daily rate' })
+  @Min(0.01, { message: 'The salary must be more than 0' })
   dailyRate?: number;
 
   @ApiProperty({ example: '2026-12-01' })
   @IsString()
-  @IsNotEmpty()
+  @Matches(ISO_DATE_ONLY, { message: 'The start date must be a YYYY-MM-DD date' })
   effectiveFrom!: string;
+
+  @ApiPropertyOptional({
+    description: 'Corrects the entry with the same start date. The old one is kept as history.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  replaceExisting?: boolean;
 }
