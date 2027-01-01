@@ -100,9 +100,11 @@ export class AttendanceService {
       throw new BadRequestException('GPS accuracy must be 100 metres or better');
     }
 
-    if (idempotencyKey) {
+    // The key is stored per person, so nobody gets another person's stored answer.
+    const storedKey = idempotencyKey ? `${user.userId}:${idempotencyKey}` : undefined;
+    if (storedKey) {
       const existing = await this.prisma.idempotencyKey.findUnique({
-        where: { key: idempotencyKey },
+        where: { key: storedKey },
       });
       if (existing) {
         return existing.response;
@@ -182,11 +184,13 @@ export class AttendanceService {
     let checkInDistanceM: number | undefined;
     let geofenceStatus: string | undefined;
 
-    const activeOffices = this.prisma.officeLocation
-      ? await this.prisma.officeLocation.findMany({
-          where: { isActive: true },
-        })
-      : [];
+    // Field staff (geofenceExempt) may check in anywhere; their distance to the office is not checked.
+    const activeOffices =
+      this.prisma.officeLocation && !dbUser.geofenceExempt
+        ? await this.prisma.officeLocation.findMany({
+            where: { isActive: true },
+          })
+        : [];
 
     if (activeOffices.length > 0) {
       const toRad = (d: number) => (d * Math.PI) / 180;
@@ -214,7 +218,7 @@ export class AttendanceService {
       checkInDistanceM = minDist;
       if (minDist > nearest.radiusMeters) {
         throw new BadRequestException(
-          `Outside office geofence (${Math.round(minDist)}m from ${nearest.name}, allowed ${nearest.radiusMeters}m). Please move closer or request HR exception.`,
+          `Outside office geofence (${Math.round(minDist)}m from ${nearest.name}, allowed ${nearest.radiusMeters}m). Please move closer to the office. Field staff can ask HR to allow check-in anywhere.`,
         );
       }
       geofenceStatus = 'INSIDE_GEOFENCE';
@@ -269,10 +273,10 @@ export class AttendanceService {
           },
         });
 
-        if (idempotencyKey) {
+        if (storedKey) {
           await tx.idempotencyKey.create({
             data: {
-              key: idempotencyKey,
+              key: storedKey,
               endpoint: 'POST /api/v1/attendance/check-in',
               statusCode: 201,
               response: {
@@ -297,8 +301,12 @@ export class AttendanceService {
         status: attendance.status,
       };
     } catch (err) {
-      // Clean up uploaded selfie if DB transaction fails
-      await this.r2Service.deleteObject(selfieKey);
+      // A check-in that was faster may use the same file; only delete a file nobody points at.
+      const current = await this.prisma.attendance.findFirst({
+        where: { employeeId: user.userId, date: attendanceDate, checkInSelfie: selfieKey, deletedAt: null },
+        select: { id: true },
+      });
+      if (!current) await this.r2Service.deleteObject(selfieKey);
       if (
         err instanceof Prisma.PrismaClientKnownRequestError &&
         (err.code === 'P2002' || err.code === 'P2025')
@@ -325,9 +333,10 @@ export class AttendanceService {
       throw new BadRequestException('GPS accuracy must be 100 metres or better');
     }
 
-    if (idempotencyKey) {
+    const storedKey = idempotencyKey ? `${user.userId}:${idempotencyKey}` : undefined;
+    if (storedKey) {
       const existing = await this.prisma.idempotencyKey.findUnique({
-        where: { key: idempotencyKey },
+        where: { key: storedKey },
       });
       if (existing) {
         return existing.response;
@@ -415,10 +424,10 @@ export class AttendanceService {
           },
         });
 
-        if (idempotencyKey) {
+        if (storedKey) {
           await tx.idempotencyKey.create({
             data: {
-              key: idempotencyKey,
+              key: storedKey,
               endpoint: `PATCH /api/v1/attendance/${attendanceId}/check-out`,
               statusCode: 200,
               response: {

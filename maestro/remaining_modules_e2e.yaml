@@ -1,4 +1,4 @@
-appId: com.example.attendtrack
+appId: com.attendtrack.hr
 ---
 - launchApp:
     stopApp: true
@@ -10,6 +10,12 @@ appId: com.example.attendtrack
 - tapOn: "Password"
 - inputText: "${MAESTRO_E2E_PW}"
 - tapOn: "Sign In"
+# A first sign-in shows the privacy notice, which must be accepted.
+- runFlow:
+    when:
+      visible: "Accept"
+    commands:
+      - tapOn: "Accept"
 - extendedWaitUntil:
     visible: "AttendTrack (EMPLOYEE)"
     timeout: 15000

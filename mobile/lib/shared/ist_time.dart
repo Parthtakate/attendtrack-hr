@@ -13,3 +13,10 @@ DateTime utcFromIst(DateTime date, int hour, int minute) =>
 
 /// Like [formatIstDateTime], without the date.
 String formatIstTime(Object? iso) => formatIstDateTime(iso).split(' ').last;
+
+/// Today's date in India as `YYYY-MM-DD`, the form the API takes for `date`.
+String istDateString([DateTime? now]) => (now ?? DateTime.now())
+    .toUtc()
+    .add(const Duration(hours: 5, minutes: 30))
+    .toIso8601String()
+    .substring(0, 10);

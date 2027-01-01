@@ -1,9 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/dio_client.dart';
+import '../../core/services/foreground_location_service.dart';
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return AuthRepository(ref);
 });
+
+/// New passwords must be this long. Signing in accepts older, shorter ones.
+const minPasswordLength = 10;
+
+/// Null when [password] is long enough, else what to tell the user.
+String? passwordLengthError(String password) => password.length < minPasswordLength
+    ? 'The password must be at least $minPasswordLength characters.'
+    : null;
 
 class AuthUser {
   AuthUser({
@@ -13,6 +22,9 @@ class AuthUser {
     required this.role,
     this.employeeCode,
     this.department,
+    this.consentVersion,
+    this.consentAcceptedAt,
+    this.geofenceExempt = false,
   });
 
   factory AuthUser.fromJson(Map<String, dynamic> json) {
@@ -23,6 +35,9 @@ class AuthUser {
       role: json['role'] as String,
       employeeCode: json['employeeCode'] as String?,
       department: json['department'] as String?,
+      consentVersion: json['consentVersion'] as String?,
+      consentAcceptedAt: json['consentAcceptedAt'] as String?,
+      geofenceExempt: json['geofenceExempt'] as bool? ?? false,
     );
   }
 
@@ -32,6 +47,25 @@ class AuthUser {
   final String role;
   final String? employeeCode;
   final String? department;
+
+  /// The privacy notice version this user accepted, if any.
+  final String? consentVersion;
+  final String? consentAcceptedAt;
+
+  /// Field staff may check in away from the office locations.
+  final bool geofenceExempt;
+
+  AuthUser withConsent(String version, String? acceptedAt) => AuthUser(
+        id: id,
+        name: name,
+        phone: phone,
+        role: role,
+        employeeCode: employeeCode,
+        department: department,
+        consentVersion: version,
+        consentAcceptedAt: acceptedAt,
+        geofenceExempt: geofenceExempt,
+      );
 }
 
 final currentUserProvider = StateProvider<AuthUser?>((_) => null);
@@ -65,14 +99,55 @@ class AuthRepository {
     return user;
   }
 
+  /// Other devices are signed out by the server; this one stays signed in.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _ref.read(dioClientProvider).post<void>(
+      '/auth/change-password',
+      data: {'currentPassword': currentPassword, 'newPassword': newPassword},
+    );
+  }
+
+  /// Records that the signed-in user accepted the privacy notice.
+  Future<AuthUser> acceptPrivacyNotice(AuthUser user, String version) async {
+    final res = await _ref.read(dioClientProvider).post<Map<String, dynamic>>(
+      '/auth/consent',
+      data: {'version': version},
+    );
+    final data = res.data?['data'] as Map<String, dynamic>? ?? {};
+    final accepted = user.withConsent(
+      data['consentVersion'] as String? ?? version,
+      data['consentAcceptedAt'] as String?,
+    );
+    _ref.read(currentUserProvider.notifier).state = accepted;
+    return accepted;
+  }
+
+  /// Signs this device out, also offline or when the session is already over.
   Future<void> logout(String deviceId) async {
-    final dio = _ref.read(dioClientProvider);
+    // Location tracking must not go on for someone who is signed out.
     try {
-      await dio.post<void>('/auth/logout', data: {'deviceId': deviceId});
+      await ForegroundLocationService.stop();
+    } catch (_) {
+      // Tracking ends by itself at the end of the shift.
+    }
+    try {
+      await _ref
+          .read(dioClientProvider)
+          .post<void>('/auth/logout', data: {'deviceId': deviceId});
+    } catch (_) {
+      // The server could not be told, but this device forgets the session anyway.
     } finally {
       _ref.read(accessTokenProvider.notifier).state = null;
       _ref.read(currentUserProvider.notifier).state = null;
-      await _ref.read(secureStorageProvider).delete(key: 'refreshToken');
+      try {
+        await _ref.read(secureStorageProvider).delete(key: 'refreshToken');
+      } catch (_) {
+        // Without the access token the stored refresh token is not used again
+        // until the next sign-in replaces it.
+      }
     }
   }
 }

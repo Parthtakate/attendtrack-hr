@@ -1,4 +1,4 @@
-appId: com.example.attendtrack
+appId: com.attendtrack.hr
 ---
 - launchApp:
     stopApp: true
@@ -10,6 +10,12 @@ appId: com.example.attendtrack
 - tapOn: "Password"
 - inputText: "${MAESTRO_ADMIN_PW}"
 - tapOn: "Sign In"
+# A first sign-in shows the privacy notice, which must be accepted.
+- runFlow:
+    when:
+      visible: "Accept"
+    commands:
+      - tapOn: "Accept"
 - extendedWaitUntil:
     visible: "Admin & Configuration"
     timeout: 15000
@@ -30,7 +36,7 @@ appId: com.example.attendtrack
 - inputText: "E2E Test Employee"
 - tapOn: "Phone"
 - inputText: "+919876543299"
-- tapOn: "Temp Password"
+- tapOn: "Temp Password.*"
 - inputText: "${MAESTRO_E2E_PW}"
 - tapOn: "Create"
 - extendedWaitUntil:

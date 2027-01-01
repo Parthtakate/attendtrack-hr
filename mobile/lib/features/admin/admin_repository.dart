@@ -42,6 +42,17 @@ class AdminRepository {
     return res.data?['data'] as Map<String, dynamic>? ?? {};
   }
 
+  /// Sets a temporary password for the user with this phone number.
+  Future<void> resetPassword({
+    required String phone,
+    required String newPassword,
+  }) async {
+    await _dio.post<void>(
+      '/auth/reset-password',
+      data: {'phone': phone, 'newPassword': newPassword},
+    );
+  }
+
   Future<void> resetDeviceBinding(String employeeId, String reason) async {
     await _dio.delete<void>(
       '/employees/$employeeId/device-binding',

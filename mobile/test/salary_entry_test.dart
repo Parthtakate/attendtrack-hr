@@ -10,15 +10,18 @@ class _FakeEmployees extends EmployeesRepository {
   _FakeEmployees() : super(Dio());
 
   @override
-  Future<List<Map<String, dynamic>>> listEmployees({
+  Future<EmployeePage> listEmployees({
     String? search,
     String? department,
     bool? isActive,
     int page = 1,
-  }) async =>
-      [
-        {'id': 'emp-1', 'name': 'Ravi', 'role': 'EMPLOYEE', 'phone': '+91', 'isActive': true},
-      ];
+    int limit = EmployeesRepository.pageSize,
+  }) async => (
+        items: [
+          {'id': 'emp-1', 'name': 'Ravi', 'role': 'EMPLOYEE', 'phone': '+91', 'isActive': true},
+        ],
+        totalPages: 1,
+      );
 }
 
 class _FakeAdmin extends AdminRepository {

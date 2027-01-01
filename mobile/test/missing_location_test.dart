@@ -17,6 +17,7 @@ class _FakeAttendance extends AttendanceRepository {
     String? employeeId,
     int? month,
     int? year,
+    String? date,
     int page = 1,
     int limit = 31,
   }) async =>

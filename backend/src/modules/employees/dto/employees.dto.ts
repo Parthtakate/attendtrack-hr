@@ -15,6 +15,7 @@ import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Role, SalaryType } from '@prisma/client';
 import { ENGLISH_NAME } from '../../../common/english-name';
+import { NEW_PASSWORD_MIN_LENGTH, PASSWORD_TOO_SHORT } from '../../../common/password-rules';
 
 const ISO_DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -47,10 +48,15 @@ export class CreateEmployeeDto extends EnglishNameDto {
   @IsNotEmpty()
   phone!: string;
 
-  @ApiProperty({ example: 'Temp@1234' })
+  @ApiProperty({ example: 'Temp@1234xyz' })
   @IsString()
-  @MinLength(6)
+  @MinLength(NEW_PASSWORD_MIN_LENGTH, { message: PASSWORD_TOO_SHORT })
   password!: string;
+
+  @ApiPropertyOptional({ description: 'Field staff: may check in outside the office geofence' })
+  @IsOptional()
+  @IsBoolean()
+  geofenceExempt?: boolean;
 
   @ApiProperty({ enum: Role })
   @IsEnum(Role)
@@ -122,6 +128,11 @@ export class UpdateEmployeeDto extends EnglishNameDto {
   @IsString()
   @Matches(ISO_DATE_ONLY, { message: 'exitDate must be a YYYY-MM-DD date-only value' })
   exitDate?: string | null;
+
+  @ApiPropertyOptional({ description: 'Field staff: may check in outside the office geofence' })
+  @IsOptional()
+  @IsBoolean()
+  geofenceExempt?: boolean;
 }
 
 export class AssignRoleDto {

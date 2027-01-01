@@ -1,16 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../../core/network/api_error_mapper.dart';
 import '../../core/network/dio_client.dart';
-import '../../core/notifications/fcm_notification_service.dart';
+import '../../core/privacy_notice.dart';
 import '../../core/services/device_identity_service.dart';
 import '../../core/update/force_update_screen.dart';
 import '../dashboard/role_home_screen.dart';
 import 'auth_repository.dart';
 import 'forgot_reset_password_screen.dart';
+import 'privacy_notice_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.message});
+
+  /// Why the user is back here, such as a declined privacy notice.
+  final String? message;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -22,10 +27,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _isLoading = false;
   String? _error;
 
-  static const _currentAppVersion = String.fromEnvironment(
-    'APP_VERSION',
-    defaultValue: '1.0.0',
-  );
   final _deviceIdentity = DeviceIdentityService();
 
   @override
@@ -33,6 +34,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     _phoneCtrl.dispose();
     _passwordCtrl.dispose();
     super.dispose();
+  }
+
+  /// The installed version, from the package. Null when it cannot be read, so
+  /// that nobody is locked out by a broken lookup.
+  Future<String?> _installedVersion() async {
+    try {
+      return (await PackageInfo.fromPlatform()).version;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _login() async {
@@ -51,13 +62,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           );
 
       // Check force update
-      final dio = ref.read(dioClientProvider);
-      final versionRes = await dio.get<Map<String, dynamic>>(
-        '/config/app-version',
-        queryParameters: {'currentVersion': _currentAppVersion},
-      );
-      final versionData = versionRes.data?['data'] as Map<String, dynamic>? ?? {};
-      final updateRequired = versionData['updateRequired'] as bool? ?? false;
+      final version = await _installedVersion();
+      var updateRequired = false;
+      var versionData = <String, dynamic>{};
+      if (version != null) {
+        final dio = ref.read(dioClientProvider);
+        final versionRes = await dio.get<Map<String, dynamic>>(
+          '/config/app-version',
+          queryParameters: {'currentVersion': version},
+        );
+        versionData = versionRes.data?['data'] as Map<String, dynamic>? ?? {};
+        updateRequired = versionData['updateRequired'] as bool? ?? false;
+      }
 
       if (!mounted) return;
       if (updateRequired) {
@@ -74,20 +90,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         return;
       }
 
-      // Initialize FCM (non-blocking if Firebase is not configured)
-      try {
-        await FcmNotificationService(dio).initialize(
-          userRole: user.role,
-          onNavigate: (_) {},
+      // Everyone accepts the privacy notice once per version.
+      if (user.consentVersion != privacyNoticeVersion) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => PrivacyNoticeScreen(user: user, deviceId: deviceId),
+          ),
         );
-      } catch (_) {}
+        return;
+      }
 
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => RoleHomeScreen(user: user, deviceId: deviceId),
-        ),
-      );
+      await RoleHomeScreen.open(context, ref, user: user, deviceId: deviceId);
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
@@ -98,6 +111,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final message = widget.message;
     return Scaffold(
       appBar: AppBar(title: const Text('AttendTrack HR')),
       body: Padding(
@@ -109,6 +123,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               children: [
                 const Icon(Icons.verified_user, size: 64, color: Color(0xFF1E40AF)),
                 const SizedBox(height: 16),
+                if (message != null) ...[
+                  Text(message, textAlign: TextAlign.center),
+                  const SizedBox(height: 16),
+                ],
                 TextField(
                   controller: _phoneCtrl,
                   keyboardType: TextInputType.phone,

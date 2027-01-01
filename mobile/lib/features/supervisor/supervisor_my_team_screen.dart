@@ -16,8 +16,11 @@ class SupervisorMyTeamScreen extends ConsumerStatefulWidget {
 class _SupervisorMyTeamScreenState
     extends ConsumerState<SupervisorMyTeamScreen> {
   bool _isLoading = true;
+  bool _isLoadingMore = false;
   String? _error;
   List<Map<String, dynamic>> _team = [];
+  int _page = 1;
+  int _totalPages = 1;
   Map<String, dynamic>? _summary;
 
   @override
@@ -32,17 +35,19 @@ class _SupervisorMyTeamScreenState
       _error = null;
     });
     try {
-      final results = await Future.wait([
+      final results = await Future.wait<Object>([
         ref.read(employeesRepositoryProvider).listEmployees(),
         ref
             .read(dioClientProvider)
             .get<Map<String, dynamic>>('/reports/supervisor-summary'),
       ]);
-      final list = results[0] as List<Map<String, dynamic>>;
+      final page = results[0] as EmployeePage;
       final summaryRes = (results[1] as dynamic).data?['data'] as Map<String, dynamic>?;
       if (mounted) {
         setState(() {
-          _team = list;
+          _team = page.items;
+          _totalPages = page.totalPages;
+          _page = 1;
           _summary = summaryRes;
         });
       }
@@ -50,6 +55,31 @@ class _SupervisorMyTeamScreenState
       if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_isLoadingMore) return;
+    setState(() => _isLoadingMore = true);
+    try {
+      final page = await ref
+          .read(employeesRepositoryProvider)
+          .listEmployees(page: _page + 1);
+      if (!mounted) return;
+      setState(() {
+        final known = _team.map((m) => m['id']).toSet();
+        _team = [..._team, ...page.items.where((m) => !known.contains(m['id']))];
+        _totalPages = page.totalPages;
+        _page++;
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingMore = false);
     }
   }
 
@@ -85,6 +115,7 @@ class _SupervisorMyTeamScreenState
 
   @override
   Widget build(BuildContext context) {
+    final hasMore = _page < _totalPages;
     return Scaffold(
       appBar: AppBar(title: const Text('My Team')),
       body: _isLoading
@@ -104,31 +135,38 @@ class _SupervisorMyTeamScreenState
                   ? const Center(child: Text('No team members assigned.'))
                   : RefreshIndicator(
                       onRefresh: _load,
-                      child: ListView.builder(
+                      child: ListView(
                         padding: const EdgeInsets.all(16),
-                        itemCount: _team.length + (_summary != null ? 1 : 0),
-                        itemBuilder: (ctx, i) {
-                          if (_summary != null && i == 0) {
-                            return _buildSummaryCard(_summary!);
-                          }
-                          final m = _team[_summary != null ? i - 1 : i];
-                          final active = m['isActive'] as bool? ?? true;
-                          return Card(
-                            child: ListTile(
-                              leading: const CircleAvatar(
-                                child: Icon(Icons.person),
-                              ),
-                              title: Text(m['name'] as String? ?? ''),
-                              subtitle: Text(
-                                '${m['employeeCode'] ?? m['id']} • '
-                                '${m['department'] ?? 'Field'}',
-                              ),
-                              trailing: StatusBadge(
-                                status: active ? 'ACTIVE' : 'INACTIVE',
+                        children: [
+                          if (_summary != null) _buildSummaryCard(_summary!),
+                          for (final m in _team)
+                            Card(
+                              child: ListTile(
+                                leading: const CircleAvatar(
+                                  child: Icon(Icons.person),
+                                ),
+                                title: Text(m['name'] as String? ?? ''),
+                                subtitle: Text(
+                                  '${m['employeeCode'] ?? m['id']} • '
+                                  '${m['department'] ?? 'Field'}',
+                                ),
+                                trailing: StatusBadge(
+                                  status: (m['isActive'] as bool? ?? true)
+                                      ? 'ACTIVE'
+                                      : 'INACTIVE',
+                                ),
                               ),
                             ),
-                          );
-                        },
+                          if (hasMore)
+                            Center(
+                              child: TextButton(
+                                onPressed: _isLoadingMore ? null : _loadMore,
+                                child: Text(
+                                  _isLoadingMore ? 'Loading...' : 'Show More',
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
     );

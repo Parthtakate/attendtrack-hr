@@ -4,7 +4,15 @@ import { Throttle } from '@nestjs/throttler';
 import { Role } from '@prisma/client';
 import { Request } from 'express';
 import { AuthService } from './auth.service';
-import { LoginDto, RefreshTokenDto, LogoutDto, ForgotPasswordDto, ResetPasswordDto } from './dto/auth.dto';
+import {
+  LoginDto,
+  RefreshTokenDto,
+  LogoutDto,
+  ForgotPasswordDto,
+  ResetPasswordDto,
+  ChangePasswordDto,
+  ConsentDto,
+} from './dto/auth.dto';
 import { SIGN_IN_LIMITS } from '../../common/guards/person-throttler.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -56,7 +64,28 @@ export class AuthController {
   @Roles(Role.ADMIN)
   @ApiBearerAuth()
   @Throttle({ default: { limit: 5, ttl: 60000 } })
-  resetPassword(@Body() dto: ResetPasswordDto, @Req() req: Request) {
-    return this.authService.resetPassword(dto.phone, dto.newPassword, req.ip);
+  resetPassword(@CurrentUser() user: AuthUser, @Body() dto: ResetPasswordDto, @Req() req: Request) {
+    return this.authService.resetPassword(user, dto.phone, dto.newPassword, req.ip);
+  }
+
+  @Post('change-password')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  changePassword(@CurrentUser() user: AuthUser, @Body() dto: ChangePasswordDto, @Req() req: Request) {
+    return this.authService.changePassword(
+      user.userId,
+      user.deviceId ?? '',
+      dto.currentPassword,
+      dto.newPassword,
+      req.ip,
+    );
+  }
+
+  @Post('consent')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  consent(@CurrentUser() user: AuthUser, @Body() dto: ConsentDto) {
+    return this.authService.recordConsent(user.userId, dto.version);
   }
 }

@@ -10,21 +10,24 @@ class _FakeEmployeesRepo extends EmployeesRepository {
   _FakeEmployeesRepo() : super(Dio());
 
   @override
-  Future<List<Map<String, dynamic>>> listEmployees({
+  Future<EmployeePage> listEmployees({
     String? search,
     String? department,
     bool? isActive,
     int page = 1,
-  }) async =>
-      [
-        {
-          'id': 'emp-1',
-          'name': 'Asha Verma',
-          'employeeCode': 'EMP01',
-          'department': 'Field',
-          'isActive': true,
-        },
-      ];
+    int limit = EmployeesRepository.pageSize,
+  }) async => (
+        items: [
+          {
+            'id': 'emp-1',
+            'name': 'Asha Verma',
+            'employeeCode': 'EMP01',
+            'department': 'Field',
+            'isActive': true,
+          },
+        ],
+        totalPages: 1,
+      );
 }
 
 Dio _createMockSummaryDio() {

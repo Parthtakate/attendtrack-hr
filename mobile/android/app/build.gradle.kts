@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.attendtrack"
+    namespace = "com.attendtrack.hr"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -16,9 +16,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    lint {
+        // The release lint pass crashes inside the camera plugin's own code (a lint bug, not ours).
+        // Lint is a code-style check; the app's own checks are `flutter analyze` and `flutter test`.
+        checkReleaseBuilds = false
+    }
+
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.attendtrack"
+        applicationId = "com.attendtrack.hr"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

@@ -337,7 +337,7 @@ class _TimelineMapCanvasState extends State<_TimelineMapCanvas> {
             children: [
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.example.attendtrack',
+                userAgentPackageName: 'com.attendtrack.hr',
                 errorTileCallback: (tile, error, stackTrace) {
                   debugPrint('OSM tile error (${tile.coordinates}): $error');
                   if (mounted && _tileError == null) {

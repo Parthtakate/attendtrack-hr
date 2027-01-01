@@ -21,6 +21,9 @@ class _HrAttendanceOverviewScreenState
   String? _error;
   List<Map<String, dynamic>> _records = [];
 
+  /// Today in India. Everyone who is checked in today fits in one page.
+  final _today = istDateString();
+
   @override
   void initState() {
     super.initState();
@@ -35,10 +38,7 @@ class _HrAttendanceOverviewScreenState
     try {
       final list = await ref
           .read(attendanceRepositoryProvider)
-          .getAttendanceHistory(
-            month: DateTime.now().month,
-            year: DateTime.now().year,
-          );
+          .getAttendanceHistory(date: _today, limit: 100);
       if (mounted) setState(() => _records = list);
     } catch (e) {
       if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
@@ -50,13 +50,22 @@ class _HrAttendanceOverviewScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('HR Attendance Overview')),
+      appBar: AppBar(
+        title: const Text('HR Attendance Overview'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(24),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text('Today, $_today', style: const TextStyle(fontSize: 13)),
+          ),
+        ),
+      ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
               ? Center(child: Text(_error!, style: const TextStyle(color: Colors.red)))
               : _records.isEmpty
-                  ? const Center(child: Text('No attendance records found.'))
+                  ? const Center(child: Text('No attendance records for today.'))
                   : RefreshIndicator(
                       onRefresh: _load,
                       child: ListView.builder(

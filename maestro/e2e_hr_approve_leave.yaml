@@ -1,4 +1,4 @@
-appId: com.example.attendtrack
+appId: com.attendtrack.hr
 ---
 # 1. HR-DEV-001 Approves Leave
 - launchApp:
@@ -11,6 +11,12 @@ appId: com.example.attendtrack
 - tapOn: "Password"
 - inputText: "${MAESTRO_HR_PW}"
 - tapOn: "Sign In"
+# A first sign-in shows the privacy notice, which must be accepted.
+- runFlow:
+    when:
+      visible: "Accept"
+    commands:
+      - tapOn: "Accept"
 - extendedWaitUntil:
     visible: "AttendTrack (HR)"
     timeout: 15000
@@ -46,6 +52,12 @@ appId: com.example.attendtrack
 - tapOn: "Password"
 - inputText: "${MAESTRO_E2E_PW}"
 - tapOn: "Sign In"
+# A first sign-in shows the privacy notice, which must be accepted.
+- runFlow:
+    when:
+      visible: "Accept"
+    commands:
+      - tapOn: "Accept"
 - extendedWaitUntil:
     visible: "AttendTrack (EMPLOYEE)"
     timeout: 15000

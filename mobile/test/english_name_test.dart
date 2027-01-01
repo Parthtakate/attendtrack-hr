@@ -27,13 +27,14 @@ class _FakeEmployees extends EmployeesRepository {
   Future<Map<String, dynamic>> getEmployee(String id) async => {...employee};
 
   @override
-  Future<List<Map<String, dynamic>>> listEmployees({
+  Future<EmployeePage> listEmployees({
     String? search,
     String? department,
     bool? isActive,
     int page = 1,
+    int limit = EmployeesRepository.pageSize,
   }) async =>
-      [employee];
+      (items: [employee], totalPages: 1);
 
   @override
   Future<Map<String, dynamic>> updateEmployee(
@@ -155,7 +156,10 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Name'), 'अमित कुमार');
     await tester.enterText(field, 'Amit Kumar');
     await tester.enterText(find.widgetWithText(TextField, 'Phone'), '+918000000001');
-    await tester.enterText(find.widgetWithText(TextField, 'Temp Password'), 'temporary');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Temp Password (min 10 characters)'),
+      'temporary-1',
+    );
     await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
     expect(admin.sent.last, containsPair('englishName', 'Amit Kumar'));

@@ -1,4 +1,4 @@
-appId: com.example.attendtrack
+appId: com.attendtrack.hr
 ---
 - launchApp:
     stopApp: false

@@ -1,4 +1,4 @@
-﻿appId: com.example.attendtrack
+﻿appId: com.attendtrack.hr
 ---
 - launchApp:
     stopApp: true
@@ -11,6 +11,12 @@
 - inputText: ${MAESTRO_PASSWORD}
 - tapOn:
     text: "Sign In"
+# A first sign-in shows the privacy notice, which must be accepted.
+- runFlow:
+    when:
+      visible: "Accept"
+    commands:
+      - tapOn: "Accept"
 - extendedWaitUntil:
     visible: "My Leave"
     timeout: 30000

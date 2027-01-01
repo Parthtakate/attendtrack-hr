@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import '../../core/network/dio_client.dart';
+import '../../core/notifications/fcm_notification_service.dart';
 import '../../core/services/foreground_location_service.dart';
 import '../attendance/attendance_history_screen.dart';
 import '../attendance/attendance_repository.dart';
@@ -42,6 +43,29 @@ class RoleHomeScreen extends ConsumerStatefulWidget {
 
   final AuthUser user;
   final String deviceId;
+
+  /// Replaces the current screen with the home screen, once the user has signed
+  /// in and accepted the privacy notice. Push notifications are set up on the
+  /// way; the app works without them when Firebase is not configured.
+  static Future<void> open(
+    BuildContext context,
+    WidgetRef ref, {
+    required AuthUser user,
+    required String deviceId,
+  }) async {
+    try {
+      await FcmNotificationService(ref.read(dioClientProvider)).initialize(
+        userRole: user.role,
+        onNavigate: (_) {},
+      );
+    } catch (_) {}
+    if (!context.mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => RoleHomeScreen(user: user, deviceId: deviceId),
+      ),
+    );
+  }
 
   @override
   ConsumerState<RoleHomeScreen> createState() => _RoleHomeScreenState();
@@ -222,10 +246,12 @@ class _RoleHomeScreenState extends ConsumerState<RoleHomeScreen>
           IconButton(
             icon: const Icon(Icons.logout),
             onPressed: () async {
+              // Never throws, so the login screen always follows.
               await ref.read(authRepositoryProvider).logout(deviceId);
               if (context.mounted) {
-                Navigator.of(context).pushReplacement(
+                Navigator.of(context).pushAndRemoveUntil(
                   MaterialPageRoute(builder: (_) => const LoginScreen()),
+                  (_) => false,
                 );
               }
             },

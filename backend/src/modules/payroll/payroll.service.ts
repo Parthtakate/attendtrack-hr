@@ -391,9 +391,14 @@ export class PayrollService {
     );
   }
 
+  /** HR and admins see everyone's payslips; everyone else only their own. */
+  private static seesAllPayslips(role: string): boolean {
+    return role === Role.HR || role === Role.ADMIN;
+  }
+
   async getPayslipSignedUrl(user: AuthUser, batchId: string, employeeId: string) {
-    if (user.role === Role.EMPLOYEE && employeeId !== user.userId) {
-      throw new ForbiddenException('Employees can only access their own payslips');
+    if (!PayrollService.seesAllPayslips(user.role) && employeeId !== user.userId) {
+      throw new ForbiddenException('You can only access your own payslips');
     }
 
     const snapshot = await this.prisma.payrollSnapshot.findFirst({
@@ -406,7 +411,7 @@ export class PayrollService {
     }
 
     if (
-      user.role === Role.EMPLOYEE &&
+      !PayrollService.seesAllPayslips(user.role) &&
       snapshot.batch.status !== PayrollBatchStatus.FINALIZED
     ) {
       throw new ForbiddenException('Payslip is only available after payroll finalization');
@@ -417,8 +422,8 @@ export class PayrollService {
   }
 
   async getEmployeePayslips(user: AuthUser, employeeId: string) {
-    if (user.role === Role.EMPLOYEE && employeeId !== user.userId) {
-      throw new ForbiddenException('Employees can only view their own payslips');
+    if (!PayrollService.seesAllPayslips(user.role) && employeeId !== user.userId) {
+      throw new ForbiddenException('You can only view your own payslips');
     }
 
     const payslips = await this.prisma.payrollSnapshot.findMany({

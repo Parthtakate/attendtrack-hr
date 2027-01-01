@@ -47,8 +47,9 @@ export class EmployeesController {
       search,
       department,
       isActive,
-      page: page ? Number(page) : 1,
-      limit: limit ? Number(limit) : 20,
+      // Bad or missing numbers fall back to the defaults; at most 100 rows a page.
+      page: Math.max(1, Math.floor(Number(page)) || 1),
+      limit: Math.min(100, Math.max(1, Math.floor(Number(limit)) || 20)),
     });
   }
 

@@ -46,7 +46,7 @@ export class PayrollController {
   }
 
   @Get('employee/:employeeId')
-  @Roles(Role.EMPLOYEE, Role.HR, Role.ADMIN)
+  @Roles(Role.EMPLOYEE, Role.SUPERVISOR, Role.HR, Role.ADMIN)
   getEmployeePayslips(
     @CurrentUser() user: AuthUser,
     @Param('employeeId') employeeId: string,
@@ -71,7 +71,7 @@ export class PayrollController {
   }
 
   @Get(':batchId/payslip/:employeeId')
-  @Roles(Role.EMPLOYEE, Role.HR, Role.ADMIN)
+  @Roles(Role.EMPLOYEE, Role.SUPERVISOR, Role.HR, Role.ADMIN)
   getPayslip(
     @CurrentUser() user: AuthUser,
     @Param('batchId') batchId: string,

@@ -259,7 +259,8 @@ class _FieldVisitDashboardScreenState
                                     child: ListTile(
                                       title: Text(v.title),
                                       subtitle: Text(
-                                        '${v.customerName} • ${v.visitDate} ${v.scheduledTime}\n'
+                                        '${(v.customerName ?? '').isNotEmpty ? '${v.customerName} • ' : ''}'
+                                        '${v.visitDate} ${v.scheduledTime}\n'
                                         'Assigned: ${v.employeeName}',
                                       ),
                                       trailing: Chip(
@@ -410,10 +411,14 @@ class _FieldVisitDetailScreenState
                 children: [
                   Text('Purpose: ${v.purpose}'),
                   const SizedBox(height: 6),
-                  Text('Customer: ${v.customerName}'),
-                  const SizedBox(height: 6),
-                  Text('Address: ${v.address}'),
-                  const SizedBox(height: 6),
+                  if ((v.customerName ?? '').isNotEmpty) ...[
+                    Text('Customer: ${v.customerName}'),
+                    const SizedBox(height: 6),
+                  ],
+                  if ((v.address ?? '').isNotEmpty) ...[
+                    Text('Address: ${v.address}'),
+                    const SizedBox(height: 6),
+                  ],
                   Text('Schedule: ${v.visitDate} at ${v.scheduledTime}'),
                   const SizedBox(height: 6),
                   Text('Assigned To: ${v.employeeName} (${v.employeeId})'),

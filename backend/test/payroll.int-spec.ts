@@ -607,6 +607,11 @@ describe('Payroll (integration)', () => {
     const own = await call(who, 'GET', `/payroll/employee/${who.id}`);
     expect(own.data).toHaveLength(1);
     expect(own.data[0].notes).toBeUndefined();
+    // A supervisor is paid too and sees their own payslip, nobody else's (checked above).
+    const ownSupervisor = await call(supervisor, 'GET', `/payroll/employee/${supervisor.id}`);
+    expect(ownSupervisor.status).toBe(200);
+    expect(ownSupervisor.data).toHaveLength(1);
+    expect((await call(supervisor, 'GET', `/payroll/${id}/payslip/${supervisor.id}`)).status).toBe(200);
   });
 
   it('keeps salaries out of the audit log', async () => {

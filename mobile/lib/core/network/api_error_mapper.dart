@@ -47,6 +47,10 @@ class ApiErrorMapper {
           return 'Your account is inactive. Please contact HR.';
         case 'PAYROLL_FINALIZED_IMMUTABLE':
           return 'This payroll is already finalized and cannot be changed.';
+        case 'CURRENT_PASSWORD_WRONG':
+          return 'The current password is wrong.';
+        case 'SELF_DEACTIVATE':
+          return 'You cannot deactivate your own account.';
       }
 
       if (status == 401) {

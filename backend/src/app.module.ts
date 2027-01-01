@@ -21,6 +21,7 @@ import { EmployeesModule } from './modules/employees/employees.module';
 import { ShiftsModule } from './modules/shifts/shifts.module';
 import { HealthModule } from './modules/health/health.module';
 import { ReportsModule } from './modules/reports/reports.module';
+import { RetentionModule } from './modules/retention/retention.module';
 
 @Module({
   imports: [
@@ -28,6 +29,11 @@ import { ReportsModule } from './modules/reports/reports.module';
     LoggerModule.forRoot({
       pinoHttp: {
         level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
+        // Sign-in tokens and request keys must never end up in the log.
+        redact: {
+          paths: ['req.headers.authorization', 'req.headers["x-idempotency-key"]', 'req.headers.cookie'],
+          remove: true,
+        },
       },
     }),
     ThrottlerModule.forRoot(REQUEST_LIMITS),
@@ -47,6 +53,7 @@ import { ReportsModule } from './modules/reports/reports.module';
     ShiftsModule,
     HealthModule,
     ReportsModule,
+    RetentionModule,
   ],
   providers: [
     {

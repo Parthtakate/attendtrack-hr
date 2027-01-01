@@ -16,8 +16,11 @@ class HrEmployeeListScreen extends ConsumerStatefulWidget {
 class _HrEmployeeListScreenState extends ConsumerState<HrEmployeeListScreen> {
   final _searchCtrl = TextEditingController();
   bool _isLoading = true;
+  bool _isLoadingMore = false;
   String? _error;
   List<Map<String, dynamic>> _employees = [];
+  int _page = 1;
+  int _totalPages = 1;
 
   @override
   void initState() {
@@ -31,16 +34,26 @@ class _HrEmployeeListScreenState extends ConsumerState<HrEmployeeListScreen> {
     super.dispose();
   }
 
+  Future<EmployeePage> _getPage(int page) =>
+      ref.read(employeesRepositoryProvider).listEmployees(
+            search: _searchCtrl.text.trim(),
+            page: page,
+          );
+
   Future<void> _load() async {
     setState(() {
       _isLoading = true;
       _error = null;
     });
     try {
-      final list = await ref
-          .read(employeesRepositoryProvider)
-          .listEmployees(search: _searchCtrl.text.trim());
-      if (mounted) setState(() => _employees = list);
+      final page = await _getPage(1);
+      if (mounted) {
+        setState(() {
+          _employees = page.items;
+          _totalPages = page.totalPages;
+          _page = 1;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
@@ -48,8 +61,35 @@ class _HrEmployeeListScreenState extends ConsumerState<HrEmployeeListScreen> {
     }
   }
 
+  Future<void> _loadMore() async {
+    if (_isLoadingMore) return;
+    setState(() => _isLoadingMore = true);
+    try {
+      final page = await _getPage(_page + 1);
+      if (!mounted) return;
+      setState(() {
+        final known = _employees.map((e) => e['id']).toSet();
+        _employees = [
+          ..._employees,
+          ...page.items.where((e) => !known.contains(e['id'])),
+        ];
+        _totalPages = page.totalPages;
+        _page++;
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingMore = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final hasMore = _page < _totalPages;
     return Scaffold(
       appBar: AppBar(title: const Text('Employees')),
       body: Padding(
@@ -84,8 +124,18 @@ class _HrEmployeeListScreenState extends ConsumerState<HrEmployeeListScreen> {
                           : RefreshIndicator(
                               onRefresh: _load,
                               child: ListView.builder(
-                                itemCount: _employees.length,
+                                itemCount: _employees.length + (hasMore ? 1 : 0),
                                 itemBuilder: (ctx, i) {
+                                  if (i == _employees.length) {
+                                    return Center(
+                                      child: TextButton(
+                                        onPressed: _isLoadingMore ? null : _loadMore,
+                                        child: Text(
+                                          _isLoadingMore ? 'Loading...' : 'Show More',
+                                        ),
+                                      ),
+                                    );
+                                  }
                                   final emp = _employees[i];
                                   final active = emp['isActive'] as bool? ?? true;
                                   return Card(

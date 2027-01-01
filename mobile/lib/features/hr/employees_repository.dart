@@ -6,16 +6,23 @@ final employeesRepositoryProvider = Provider<EmployeesRepository>((ref) {
   return EmployeesRepository(ref.read(dioClientProvider));
 });
 
+/// One page of employees, and how many pages there are in all.
+typedef EmployeePage = ({List<Map<String, dynamic>> items, int totalPages});
+
 class EmployeesRepository {
   EmployeesRepository(this._dio);
 
   final Dio _dio;
 
-  Future<List<Map<String, dynamic>>> listEmployees({
+  /// The server gives at most 100 per page.
+  static const pageSize = 100;
+
+  Future<EmployeePage> listEmployees({
     String? search,
     String? department,
     bool? isActive,
     int page = 1,
+    int limit = pageSize,
   }) async {
     final res = await _dio.get<Map<String, dynamic>>(
       '/employees',
@@ -24,11 +31,16 @@ class EmployeesRepository {
         if (department != null && department.isNotEmpty) 'department': department,
         if (isActive != null) 'isActive': isActive.toString(),
         'page': page,
+        'limit': limit,
       },
     );
     final data = res.data?['data'] as Map<String, dynamic>? ?? {};
     final items = data['items'] as List<dynamic>? ?? [];
-    return items.cast<Map<String, dynamic>>();
+    final meta = data['meta'] as Map<String, dynamic>? ?? {};
+    return (
+      items: items.cast<Map<String, dynamic>>(),
+      totalPages: meta['totalPages'] as int? ?? 1,
+    );
   }
 
   Future<Map<String, dynamic>> getEmployee(String id) async {

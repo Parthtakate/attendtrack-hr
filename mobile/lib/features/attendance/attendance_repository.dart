@@ -71,10 +71,13 @@ class AttendanceRepository {
     return response.data ?? <String, dynamic>{};
   }
 
+  /// Records for one employee or the whole company, for a month or one [date]
+  /// (`YYYY-MM-DD` in India). The server gives at most 100 per page.
   Future<List<Map<String, dynamic>>> getAttendanceHistory({
     String? employeeId,
     int? month,
     int? year,
+    String? date,
     int page = 1,
     int limit = 31,
   }) async {
@@ -84,6 +87,7 @@ class AttendanceRepository {
         if (employeeId != null) 'employeeId': employeeId,
         if (month != null) 'month': month,
         if (year != null) 'year': year,
+        if (date != null) 'date': date,
         'page': page,
         'limit': limit,
       },

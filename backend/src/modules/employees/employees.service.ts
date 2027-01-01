@@ -103,6 +103,7 @@ export class EmployeesService {
           role: true,
           department: true,
           isActive: true,
+          geofenceExempt: true,
           deviceId: true,
           profilePhotoUrl: true,
           dateOfJoining: true,
@@ -136,6 +137,7 @@ export class EmployeesService {
         role: true,
         department: true,
         isActive: true,
+        geofenceExempt: true,
         deviceId: true,
         profilePhotoUrl: true,
         dateOfJoining: true,
@@ -176,6 +178,14 @@ export class EmployeesService {
     if (existing) {
       throw new ConflictException('Phone number already registered');
     }
+    if (dto.employeeCode?.trim()) {
+      const sameCode = await this.prisma.user.findUnique({
+        where: { employeeCode: dto.employeeCode.trim() },
+      });
+      if (sameCode) {
+        throw new ConflictException('Employee code already used');
+      }
+    }
 
     const dateOfJoining = dto.dateOfJoining ? this.toDateOnly(dto.dateOfJoining) : null;
     const exitDate = dto.exitDate ? this.toDateOnly(dto.exitDate) : null;
@@ -194,6 +204,7 @@ export class EmployeesService {
           passwordHash,
           role: dto.role,
           department: dto.department,
+          geofenceExempt: dto.geofenceExempt ?? false,
           dateOfJoining,
           exitDate,
         },
@@ -206,6 +217,7 @@ export class EmployeesService {
           role: true,
           department: true,
           isActive: true,
+          geofenceExempt: true,
           dateOfJoining: true,
           exitDate: true,
         },
@@ -244,15 +256,24 @@ export class EmployeesService {
     dto: UpdateEmployeeDto,
     ipAddress?: string,
   ) {
-    // HR manages employment dates and the English name; full profile/status edits remain Admin-only.
+    // HR manages employment dates, the English name and the field-staff flag; other edits remain Admin-only.
     if (admin.role === Role.HR) {
-      const allowed = new Set(['dateOfJoining', 'exitDate', 'englishName']);
+      const allowed = new Set(['dateOfJoining', 'exitDate', 'englishName', 'geofenceExempt']);
       const disallowed = Object.entries(dto).filter(
         ([key, value]) => value !== undefined && !allowed.has(key),
       );
       if (disallowed.length > 0) {
-        throw new ForbiddenException('HR can only update employment dates and the English name');
+        throw new ForbiddenException(
+          'HR can only update employment dates, the English name and the field-staff flag',
+        );
       }
+    }
+    // The signed-in admin must not lock themselves out.
+    if (dto.isActive === false && id === admin.userId) {
+      throw new BadRequestException({
+        code: 'SELF_DEACTIVATE',
+        message: 'You cannot deactivate your own account. Ask another admin.',
+      });
     }
 
     return this.prisma.$transaction(async (tx) => {
@@ -279,6 +300,7 @@ export class EmployeesService {
           englishName: dto.englishName,
           department: dto.department,
           isActive: dto.isActive,
+          geofenceExempt: dto.geofenceExempt,
           dateOfJoining,
           exitDate,
         },
@@ -291,6 +313,7 @@ export class EmployeesService {
           role: true,
           department: true,
           isActive: true,
+          geofenceExempt: true,
           dateOfJoining: true,
           exitDate: true,
         },

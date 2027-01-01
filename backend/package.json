@@ -4,6 +4,9 @@
   "description": "AttendTrack HR — NestJS 10 Backend (v3 Blueprint)",
   "private": true,
   "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20 <21"
+  },
   "scripts": {
     "build": "nest build",
     "start": "nest start",
@@ -15,7 +18,8 @@
     "test:cov": "jest --coverage",
     "test:integration": "jest --config test/jest-integration.json",
     "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev",
+    "prisma:migrate:dev": "prisma migrate dev",
+    "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
     "admin:create-first": "node dist/create-first-admin",
     "prisma:seed:dev": "ts-node prisma/seed.dev.ts"
@@ -33,10 +37,10 @@
     "@nestjs/throttler": "^6.2.1",
     "@pdf-lib/fontkit": "1.1.1",
     "@prisma/client": "^5.20.0",
-    "@sentry/node": "^8.33.0",
-    "bcrypt": "^5.1.1",
+    "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
+    "helmet": "^8.3.1",
     "nestjs-pino": "^4.1.0",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
@@ -79,5 +83,13 @@
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
+  },
+  "overrides": {
+    "body-parser": "^1.20.9",
+    "multer": "^2.5.0",
+    "js-yaml": "^4.3.3",
+    "lodash": "^4.18.1",
+    "qs": "^6.17.2",
+    "file-type": "^21.3.1"
   }
 }

@@ -2,6 +2,21 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+/// The emulator's address, used when no `API_BASE_URL` is given at build time.
+const defaultApiBaseUrl = 'http://10.0.2.2:3000/api/v1';
+
+/// Where the API is. Set with `--dart-define=API_BASE_URL=https://...`.
+const apiBaseUrl = String.fromEnvironment(
+  'API_BASE_URL',
+  defaultValue: defaultApiBaseUrl,
+);
+
+/// A release build must point at a real server over HTTPS; the default address
+/// only works in an emulator, and a plain-HTTP address would send passwords in
+/// the clear.
+bool isUsableReleaseServerAddress(String baseUrl) =>
+    baseUrl != defaultApiBaseUrl && baseUrl.startsWith('https://');
+
 final secureStorageProvider = Provider<FlutterSecureStorage>(
   (_) => const FlutterSecureStorage(),
 );
@@ -12,10 +27,7 @@ final deviceIdProvider = StateProvider<String>((_) => 'android-device-001');
 final dioClientProvider = Provider<Dio>((ref) {
   final dio = Dio(
     BaseOptions(
-      baseUrl: const String.fromEnvironment(
-        'API_BASE_URL',
-        defaultValue: 'http://10.0.2.2:3000/api/v1',
-      ),
+      baseUrl: apiBaseUrl,
       connectTimeout: const Duration(seconds: 15),
       receiveTimeout: const Duration(seconds: 15),
       headers: {'Content-Type': 'application/json'},

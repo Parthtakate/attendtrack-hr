@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'auth_repository.dart';
+import 'change_password_screen.dart';
 import 'login_screen.dart';
+import 'privacy_notice_screen.dart';
 
 class UserProfileScreen extends ConsumerWidget {
   const UserProfileScreen({
@@ -64,9 +66,39 @@ class UserProfileScreen extends ConsumerWidget {
               ],
             ),
           ),
+          const SizedBox(height: 12),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.lock_outline),
+                  title: const Text('Change password'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const ChangePasswordScreen(),
+                    ),
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.privacy_tip_outlined),
+                  title: const Text('Privacy notice'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const PrivacyNoticeScreen(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 24),
           FilledButton.icon(
             onPressed: () async {
+              // Never throws, so the login screen always follows.
               await ref.read(authRepositoryProvider).logout(deviceId);
               if (context.mounted) {
                 Navigator.of(context).pushAndRemoveUntil(

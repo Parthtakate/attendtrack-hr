@@ -1,4 +1,4 @@
-package com.example.attendtrack
+package com.attendtrack.hr
 
 import android.Manifest
 import android.app.ActivityManager

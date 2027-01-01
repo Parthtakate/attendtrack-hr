@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_error_mapper.dart';
+import '../../shared/widgets/password_field.dart';
 import '../../shared/widgets/status_badge.dart';
+import '../auth/auth_repository.dart';
 import '../hr/employees_repository.dart';
 import '../payroll/payroll_labels.dart';
 import 'admin_repository.dart';
@@ -20,9 +22,12 @@ class _AdminUserManagementScreenState
     extends ConsumerState<AdminUserManagementScreen> {
   final _searchCtrl = TextEditingController();
   bool _isLoading = true;
+  bool _isLoadingMore = false;
   bool _isSubmitting = false;
   String? _error;
   List<Map<String, dynamic>> _users = [];
+  int _page = 1;
+  int _totalPages = 1;
 
   @override
   void initState() {
@@ -36,16 +41,26 @@ class _AdminUserManagementScreenState
     super.dispose();
   }
 
+  Future<EmployeePage> _getPage(int page) =>
+      ref.read(employeesRepositoryProvider).listEmployees(
+            search: _searchCtrl.text.trim(),
+            page: page,
+          );
+
   Future<void> _load() async {
     setState(() {
       _isLoading = true;
       _error = null;
     });
     try {
-      final list = await ref
-          .read(employeesRepositoryProvider)
-          .listEmployees(search: _searchCtrl.text.trim());
-      if (mounted) setState(() => _users = list);
+      final page = await _getPage(1);
+      if (mounted) {
+        setState(() {
+          _users = page.items;
+          _totalPages = page.totalPages;
+          _page = 1;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
     } finally {
@@ -53,11 +68,38 @@ class _AdminUserManagementScreenState
     }
   }
 
+  Future<void> _loadMore() async {
+    if (_isLoadingMore) return;
+    setState(() => _isLoadingMore = true);
+    try {
+      final page = await _getPage(_page + 1);
+      if (!mounted) return;
+      setState(() {
+        final known = _users.map((u) => u['id']).toSet();
+        _users = [..._users, ...page.items.where((u) => !known.contains(u['id']))];
+        _totalPages = page.totalPages;
+        _page++;
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingMore = false);
+    }
+  }
+
+  void _tell(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
   bool _isEnglishNameValid(String name) {
     final error = englishNameError(name);
-    if (error != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
-    }
+    if (error != null) _tell(error);
     return error == null;
   }
 
@@ -87,10 +129,10 @@ class _AdminUserManagementScreenState
                   controller: phoneCtrl,
                   decoration: const InputDecoration(labelText: 'Phone'),
                 ),
-                TextField(
+                const SizedBox(height: 8),
+                PasswordField(
                   controller: passCtrl,
-                  obscureText: true,
-                  decoration: const InputDecoration(labelText: 'Temp Password'),
+                  labelText: 'Temp Password (min $minPasswordLength characters)',
                 ),
                 TextField(
                   controller: deptCtrl,
@@ -125,14 +167,13 @@ class _AdminUserManagementScreenState
     final name = nameCtrl.text.trim();
     final phone = phoneCtrl.text.trim();
     final password = passCtrl.text;
-    if (name.isEmpty || phone.isEmpty || password.length < 6) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Name, phone are required and password must be at least 6 characters.'),
-          ),
-        );
-      }
+    if (name.isEmpty || phone.isEmpty) {
+      _tell('Name and phone are required.');
+      return;
+    }
+    final passwordError = passwordLengthError(password);
+    if (passwordError != null) {
+      _tell(passwordError);
       return;
     }
 
@@ -149,18 +190,10 @@ class _AdminUserManagementScreenState
         'role': role,
         if (deptCtrl.text.trim().isNotEmpty) 'department': deptCtrl.text.trim(),
       });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Employee created successfully.')),
-        );
-      }
+      _tell('Employee created successfully.');
       await _load();
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
-        );
-      }
+      _tell(ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -223,13 +256,7 @@ class _AdminUserManagementScreenState
     final amount = double.tryParse(amountCtrl.text.trim()) ?? 0;
     final effectiveFrom = dateCtrl.text.trim();
     if (amount <= 0 || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(effectiveFrom)) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Enter a valid positive amount and YYYY-MM-DD date.'),
-          ),
-        );
-      }
+      _tell('Enter a valid positive amount and YYYY-MM-DD date.');
       return;
     }
 
@@ -249,18 +276,12 @@ class _AdminUserManagementScreenState
           .read(adminRepositoryProvider)
           .createSalaryConfig(employeeId, payload);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Salary configuration saved.')),
-        );
+        _tell('Salary configuration saved.');
         await showPayrollFinalizedNotice(context, result);
       }
     } catch (e) {
       isDateTaken = ApiErrorMapper.codeOf(e) == 'SALARY_DATE_TAKEN';
-      if (mounted && !isDateTaken) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
-        );
-      }
+      if (!isDateTaken) _tell(ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -296,48 +317,54 @@ class _AdminUserManagementScreenState
     final englishNameCtrl =
         TextEditingController(text: u['englishName']?.toString() ?? '');
     final deptCtrl = TextEditingController(text: u['department']?.toString() ?? '');
+    var geofenceExempt = u['geofenceExempt'] == true;
 
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Edit Employee'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Name *'),
-              ),
-              EnglishNameField(controller: englishNameCtrl),
-              TextField(
-                controller: deptCtrl,
-                decoration: const InputDecoration(labelText: 'Department'),
-              ),
-            ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('Edit Employee'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Name *'),
+                ),
+                EnglishNameField(controller: englishNameCtrl),
+                TextField(
+                  controller: deptCtrl,
+                  decoration: const InputDecoration(labelText: 'Department'),
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Can check in anywhere (field staff)'),
+                  value: geofenceExempt,
+                  onChanged: (v) => setS(() => geofenceExempt = v),
+                ),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Save'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
     if (ok != true || _isSubmitting) return;
 
     final name = nameCtrl.text.trim();
     if (name.isEmpty) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Name cannot be empty.')),
-        );
-      }
+      _tell('Name cannot be empty.');
       return;
     }
 
@@ -352,20 +379,13 @@ class _AdminUserManagementScreenState
           // Empty removes it.
           'englishName': englishNameCtrl.text.trim(),
           'department': deptCtrl.text.trim(),
+          'geofenceExempt': geofenceExempt,
         },
       );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Employee updated.')),
-        );
-      }
+      _tell('Employee updated.');
       await _load();
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
-        );
-      }
+      _tell(ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -404,18 +424,10 @@ class _AdminUserManagementScreenState
     setState(() => _isSubmitting = true);
     try {
       await ref.read(adminRepositoryProvider).assignRole(u['id'] as String, role);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Role updated to $role.')),
-        );
-      }
+      _tell('Role updated to $role.');
       await _load();
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
-        );
-      }
+      _tell(ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -429,11 +441,7 @@ class _AdminUserManagementScreenState
             (s['role'] == 'SUPERVISOR' || s['role'] == 'HR' || s['role'] == 'ADMIN'))
         .toList();
     if (supervisors.isEmpty) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No active supervisors available.')),
-        );
-      }
+      _tell('No active supervisors available.');
       return;
     }
 
@@ -474,24 +482,255 @@ class _AdminUserManagementScreenState
       await ref
           .read(adminRepositoryProvider)
           .assignSupervisor(u['id'] as String, selectedSupId);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Supervisor assigned.')),
-        );
-      }
+      _tell('Supervisor assigned.');
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
-        );
-      }
+      _tell(ApiErrorMapper.toFriendlyMessage(e));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
+  /// Sets a temporary password that the admin tells the employee in person.
+  Future<void> _openResetPasswordDialog(Map<String, dynamic> u) async {
+    final passCtrl = TextEditingController();
+    String? passError;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: Text('Reset Password (${u['name']})'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Choose a temporary password and tell it to the employee in '
+                'person. They can change it in the app under My Profile.',
+              ),
+              const SizedBox(height: 12),
+              PasswordField(
+                controller: passCtrl,
+                labelText: 'Temporary password (min $minPasswordLength characters)',
+                errorText: passError,
+                autofocus: true,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final error = passwordLengthError(passCtrl.text);
+                if (error != null) {
+                  setS(() => passError = error);
+                  return;
+                }
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('Reset'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || _isSubmitting) return;
+
+    setState(() => _isSubmitting = true);
+    try {
+      await ref.read(adminRepositoryProvider).resetPassword(
+            phone: u['phone'].toString(),
+            newPassword: passCtrl.text,
+          );
+      _tell('Password reset. Share the new password with ${u['name']} in person.');
+    } catch (e) {
+      _tell(ApiErrorMapper.toFriendlyMessage(e));
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _toggleActive(Map<String, dynamic> u) async {
+    if (_isSubmitting) return;
+    final active = u['isActive'] as bool? ?? true;
+    if (active) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Deactivate Employee'),
+          content: Text(
+            'Deactivate ${u['name']}? They will be signed out and can no longer check in.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Deactivate'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+
+    setState(() => _isSubmitting = true);
+    try {
+      await ref
+          .read(adminRepositoryProvider)
+          .updateEmployee(u['id'] as String, {'isActive': !active});
+      _tell(active ? 'Employee deactivated.' : 'Employee activated.');
+      await _load();
+    } catch (e) {
+      _tell(ApiErrorMapper.toFriendlyMessage(e));
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _resetDeviceBinding(Map<String, dynamic> u) async {
+    final id = u['id'] as String;
+    final reasonCtrl = TextEditingController();
+    String? reasonError;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => StatefulBuilder(
+        builder: (dCtx, setLocal) => AlertDialog(
+          title: const Text('Reset Device Binding'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Reset device binding for ${u['name']} (${u['employeeCode'] ?? id})?'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: reasonCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Reason (required)',
+                  errorText: reasonError,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dCtx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (reasonCtrl.text.trim().isEmpty) {
+                  setLocal(() => reasonError = 'Reason is required.');
+                  return;
+                }
+                Navigator.pop(dCtx, true);
+              },
+              child: const Text('Reset'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final reason = reasonCtrl.text.trim();
+    reasonCtrl.dispose();
+    if (confirmed != true) return;
+    try {
+      await ref.read(adminRepositoryProvider).resetDeviceBinding(id, reason);
+      _tell('Device binding reset successfully.');
+      await _load();
+    } catch (e) {
+      _tell(ApiErrorMapper.toFriendlyMessage(e));
+    }
+  }
+
+  Widget _buildUser(Map<String, dynamic> u) {
+    final id = u['id'] as String;
+    final isSelf = id == widget.currentUserId;
+    final active = u['isActive'] as bool? ?? true;
+    final rawDeviceId = u['deviceId']?.toString();
+    final deviceLabel = (rawDeviceId == null || rawDeviceId.isEmpty)
+        ? 'Unbound'
+        : 'Bound (••••${rawDeviceId.length > 4 ? rawDeviceId.substring(rawDeviceId.length - 4) : rawDeviceId})';
+    final fieldStaff = u['geofenceExempt'] == true ? ' • Field staff' : '';
+    return Card(
+      child: ListTile(
+        title: Text('${u['name']} (${u['role']})'),
+        subtitle: Text(
+          '${u['employeeCode'] ?? id} • ${u['phone']}\nDevice: $deviceLabel$fieldStaff',
+        ),
+        isThreeLine: true,
+        trailing: PopupMenuButton<String>(
+          onSelected: (action) async {
+            switch (action) {
+              case 'edit':
+                await _openEditDialog(u);
+              case 'role':
+                await _openRoleDialog(u);
+              case 'supervisor':
+                await _openSupervisorDialog(u);
+              case 'salary':
+                await _openSalaryDialog(id);
+              case 'reset_password':
+                await _openResetPasswordDialog(u);
+              case 'reset_device':
+                await _resetDeviceBinding(u);
+              case 'toggle':
+                await _toggleActive(u);
+            }
+          },
+          itemBuilder: (_) => [
+            const PopupMenuItem(
+              value: 'edit',
+              child: Text('Edit Employee'),
+            ),
+            if (!isSelf)
+              const PopupMenuItem(
+                value: 'role',
+                child: Text('Change Role'),
+              ),
+            const PopupMenuItem(
+              value: 'supervisor',
+              child: Text('Assign Supervisor'),
+            ),
+            const PopupMenuItem(
+              value: 'salary',
+              child: Text('Configure Salary'),
+            ),
+            // Admins change their own password under My Profile, and cannot
+            // lock themselves out.
+            if (!isSelf)
+              const PopupMenuItem(
+                value: 'reset_password',
+                child: Text('Reset Password'),
+              ),
+            if (!isSelf)
+              const PopupMenuItem(
+                value: 'reset_device',
+                child: Text('Reset Device Binding'),
+              ),
+            if (!isSelf)
+              PopupMenuItem(
+                value: 'toggle',
+                child: Text(active ? 'Deactivate' : 'Activate'),
+              ),
+          ],
+          child: StatusBadge(
+            status: active ? 'ACTIVE' : 'INACTIVE',
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final hasMore = _page < _totalPages;
     return Scaffold(
       appBar: AppBar(title: const Text('Admin User Management')),
       floatingActionButton: FloatingActionButton.extended(
@@ -526,154 +765,19 @@ class _AdminUserManagementScreenState
                           : RefreshIndicator(
                               onRefresh: _load,
                               child: ListView.builder(
-                                itemCount: _users.length,
+                                itemCount: _users.length + (hasMore ? 1 : 0),
                                 itemBuilder: (ctx, i) {
-                                  final u = _users[i];
-                                  final id = u['id'] as String;
-                                  final active = u['isActive'] as bool? ?? true;
-                                  final rawDeviceId = u['deviceId']?.toString();
-                                  final deviceLabel = (rawDeviceId == null || rawDeviceId.isEmpty)
-                                      ? 'Unbound'
-                                      : 'Bound (••••${rawDeviceId.length > 4 ? rawDeviceId.substring(rawDeviceId.length - 4) : rawDeviceId})';
-                                  return Card(
-                                    child: ListTile(
-                                      title: Text('${u['name']} (${u['role']})'),
-                                      subtitle: Text('${u['employeeCode'] ?? id} • ${u['phone']}\nDevice: $deviceLabel'),
-                                      isThreeLine: true,
-                                      trailing: PopupMenuButton<String>(
-                                        onSelected: (action) async {
-                                          if (action == 'edit') {
-                                            await _openEditDialog(u);
-                                          } else if (action == 'role') {
-                                            await _openRoleDialog(u);
-                                          } else if (action == 'supervisor') {
-                                            await _openSupervisorDialog(u);
-                                          } else if (action == 'salary') {
-                                            await _openSalaryDialog(id);
-                                          } else if (action == 'reset_device') {
-                                            final reasonCtrl = TextEditingController();
-                                            String? reasonError;
-                                            final confirmed = await showDialog<bool>(
-                                              context: context,
-                                              builder: (dCtx) => StatefulBuilder(
-                                                builder: (dCtx, setLocal) => AlertDialog(
-                                                  title: const Text('Reset Device Binding'),
-                                                  content: Column(
-                                                    mainAxisSize: MainAxisSize.min,
-                                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                                    children: [
-                                                      Text('Reset device binding for ${u['name']} (${u['employeeCode'] ?? id})?'),
-                                                      const SizedBox(height: 12),
-                                                      TextField(
-                                                        controller: reasonCtrl,
-                                                        decoration: InputDecoration(
-                                                          labelText: 'Reason (required)',
-                                                          errorText: reasonError,
-                                                          border: const OutlineInputBorder(),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                  actions: [
-                                                    TextButton(
-                                                      onPressed: () => Navigator.pop(dCtx, false),
-                                                      child: const Text('Cancel'),
-                                                    ),
-                                                    FilledButton(
-                                                      onPressed: () {
-                                                        if (reasonCtrl.text.trim().isEmpty) {
-                                                          setLocal(() => reasonError = 'Reason is required.');
-                                                          return;
-                                                        }
-                                                        Navigator.pop(dCtx, true);
-                                                      },
-                                                      child: const Text('Reset'),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            );
-                                            final reason = reasonCtrl.text.trim();
-                                            reasonCtrl.dispose();
-                                            if (confirmed == true) {
-                                              try {
-                                                await ref
-                                                    .read(adminRepositoryProvider)
-                                                    .resetDeviceBinding(id, reason);
-                                                if (context.mounted) {
-                                                  ScaffoldMessenger.of(context).showSnackBar(
-                                                    const SnackBar(content: Text('Device binding reset successfully.')),
-                                                  );
-                                                }
-                                                await _load();
-                                              } catch (e) {
-                                                if (context.mounted) {
-                                                  ScaffoldMessenger.of(context).showSnackBar(
-                                                    SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
-                                                  );
-                                                }
-                                              }
-                                            }
-                                            } else if (action == 'toggle') {
-                                            if (_isSubmitting) return;
-                                            setState(() => _isSubmitting = true);
-                                            try {
-                                              await ref
-                                                  .read(adminRepositoryProvider)
-                                                  .updateEmployee(id, {'isActive': !active});
-                                              if (context.mounted) {
-                                                ScaffoldMessenger.of(context).showSnackBar(
-                                                  SnackBar(
-                                                    content: Text(!active ? 'Employee activated.' : 'Employee deactivated.'),
-                                                  ),
-                                                );
-                                              }
-                                              await _load();
-                                            } catch (e) {
-                                              if (context.mounted) {
-                                                ScaffoldMessenger.of(context).showSnackBar(
-                                                  SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
-                                                );
-                                              }
-                                            } finally {
-                                              if (mounted) setState(() => _isSubmitting = false);
-                                            }
-                                          }
-                                        },
-                                        itemBuilder: (_) => [
-                                          const PopupMenuItem(
-                                            value: 'edit',
-                                            child: Text('Edit Employee'),
-                                          ),
-                                          if (id != widget.currentUserId)
-                                            const PopupMenuItem(
-                                              value: 'role',
-                                              child: Text('Change Role'),
-                                            ),
-                                          const PopupMenuItem(
-                                            value: 'supervisor',
-                                            child: Text('Assign Supervisor'),
-                                          ),
-                                          const PopupMenuItem(
-                                            value: 'salary',
-                                            child: Text('Configure Salary'),
-                                          ),
-                                          if (id != widget.currentUserId)
-                                            const PopupMenuItem(
-                                              value: 'reset_device',
-                                              child: Text('Reset Device Binding'),
-                                            ),
-                                          PopupMenuItem(
-                                            value: 'toggle',
-                                            child: Text(active ? 'Deactivate' : 'Activate'),
-                                          ),
-                                        ],
-                                        child: StatusBadge(
-                                          status: active ? 'ACTIVE' : 'INACTIVE',
+                                  if (i == _users.length) {
+                                    return Center(
+                                      child: TextButton(
+                                        onPressed: _isLoadingMore ? null : _loadMore,
+                                        child: Text(
+                                          _isLoadingMore ? 'Loading...' : 'Show More',
                                         ),
                                       ),
-                                    ),
-                                  );
+                                    );
+                                  }
+                                  return _buildUser(_users[i]);
                                 },
                               ),
                             ),

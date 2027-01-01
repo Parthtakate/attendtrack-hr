@@ -1,56 +1,49 @@
-# AttendTrack HR — Production Deployment Checklist
+# AttendTrack HR — Launch checklist
 
-## 1. Backend Environment Template (`backend/.env` on Production Server)
-```env
-NODE_ENV=production
-PORT=3000
-DATABASE_URL=postgresql://<user>:<password>@<host>:5432/attendtrack?schema=public
-JWT_ACCESS_SECRET=<strong-random-256bit-secret>
-JWT_REFRESH_SECRET=<strong-random-256bit-secret>
-JWT_ACCESS_EXPIRY=15m
-JWT_REFRESH_EXPIRY=7d
-R2_ACCOUNT_ID=<cloudflare-r2-account-id>
-R2_ACCESS_KEY_ID=<cloudflare-r2-access-key>
-R2_SECRET_ACCESS_KEY=<cloudflare-r2-secret-key>
-R2_BUCKET_NAME=attendtrack-private
-FCM_PROJECT_ID=<firebase-project-id>
-FCM_CLIENT_EMAIL=<firebase-client-email>
-FCM_PRIVATE_KEY=<firebase-private-key>
-SENTRY_DSN=<sentry-dsn-optional>
-APP_UPDATE_URL=<play-store-or-apk-url>
-TRUST_PROXY_HOPS=1
-```
+One line each. The numbers in brackets are sections of `docs/DEPLOYMENT.md`. Tick them in order.
 
-## 2. Reverse Proxy & Security
-- Terminate TLS/HTTPS at the reverse proxy (Nginx / Caddy / Render / Railway) and forward traffic to `http://127.0.0.1:3000`.
-- Forward `X-Forwarded-For` and `X-Forwarded-Proto` headers.
-- The server trusts one proxy. With more, set `TRUST_PROXY_HOPS` to their number; without a proxy, set it to `0` (how to check it: `docs/DEPLOYMENT.md`, section 1).
-- On your own server, close port 3000 to the outside, so that nobody can bypass the proxy and fake an address.
-- Mobile app release builds enforce **HTTPS-only** (`main/AndroidManifest.xml` does not allow cleartext HTTP).
+## Accounts and database
+- [ ] Hosting, PostgreSQL and Cloudflare R2 accounts exist; Firebase decided yes or no (1)
+- [ ] Database created; `npx prisma migrate deploy` run; `npx prisma migrate status` says up to date (2.1, 2.2)
+- [ ] Supabase only: Data API turned off, or RLS on every table; checked with the curl call (2.3)
+- [ ] Host backups on; Supabase Free has none, then daily `infrastructure/backup-db.sh` from an always-on machine (2.4)
+- [ ] Restore drill done once into a test database and timed (`infrastructure/README.md`)
 
-## 3. Database & Migrations
-1. Take a `pg_dump` backup before any production migration.
-2. Run `npm ci --include=dev` and then `npx prisma migrate deploy` in `backend/`. If the database already has the AttendTrack tables but has never used migrations, follow the one-time steps in `docs/DEPLOYMENT.md`, section 2, first.
-3. For the payroll update, first run the check for duplicate payslips in `docs/DEPLOYMENT.md`, section 2, and enter missing English names afterwards.
-4. Verify `npx prisma migrate status` reports `Database schema is up to date!`.
+## Server
+- [ ] `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` generated, different, 32+ characters (3.1)
+- [ ] `NODE_ENV=production` (3.1)
+- [ ] R2 bucket created; the four `R2_*` settings entered (3.1)
+- [ ] `TRUST_PROXY_HOPS` checked: newest `ipAddress` in `audit_logs` is your own (3.1)
+- [ ] `APP_UPDATE_URL` set to the Play page or the APK link (3.1)
+- [ ] Retention days agreed and the same as in the privacy notice: 90 location, 180 selfies (3.1)
+- [ ] Server reachable over https only; port 3000 closed to the internet; one instance (3.2)
+- [ ] If Docker: `backend/Dockerfile` built and started once on the host (3.2)
+- [ ] `/api/v1/health` shows `status: ok`, `migrations: 6`, `storage: r2` (3.3)
+- [ ] `/api/docs` is not reachable on the live server (3.1)
 
-## 4. Backend Build & Health Check
-1. `npm ci --include=dev && npx prisma generate && npm run build`
-2. Start server (`node dist/main.js`).
-3. Verify `GET https://<your-api-domain>/api/v1/health` returns `200 OK`.
+## People
+- [ ] First admin created with `npm run admin:create-first`; password in a password manager (4)
+- [ ] Second admin created in the app (4)
+- [ ] Dev seed never run against the live database (4)
 
-## 5. Mobile Release Build (with Production HTTPS URL)
-Build the release APK / AAB with your production HTTPS API URL:
-```powershell
-flutter build apk --release --dart-define=API_BASE_URL=https://<your-api-domain>/api/v1
-flutter build appbundle --release --dart-define=API_BASE_URL=https://<your-api-domain>/api/v1
-```
+## Privacy (`docs/PRIVACY_NOTICE.md`)
+- [ ] `[Company name]` and `[contact]` filled in, in the document and in the app text
+- [ ] Notice read by a lawyer
+- [ ] Notice published at a public URL; the same URL entered in Google Play if Play is used
 
-## 6. Keystore & Signing Backup
-- Back up `mobile/android/app/upload-keystore.jks` and `mobile/android/key.properties` to a secure, encrypted offline vault (never commit to Git).
-- Loss of `upload-keystore.jks` prevents future updates to the same Android package ID (`com.example.attendtrack`).
+## App
+- [ ] Signing key in three places: `C:\Users\HP\dev\attendtrack-release-key`, a password manager, an encrypted drive (6.3)
+- [ ] Release APK built with `build-release.ps1 -ApiBaseUrl https://<api>/api/v1`; package name `com.attendtrack.hr` (6.1)
+- [ ] APK installed on one real phone: sign in, accept the notice, check in with selfie, location shows in the timeline, check out (5.8)
+- [ ] If Play: `.aab` uploaded, Data safety form, location declaration, privacy URL (6.2)
 
-## 7. Post-Deployment Admin Setup
-1. Create the first admin with `npm run admin:create-first` (`docs/DEPLOYMENT.md`, section 2, "First admin").
-2. Log in as `ADMIN` and configure **Company Profile** (`PATCH /config/company-profile`).
-3. Add at least one active **Office Location** (`POST /config/offices`) with geofence coordinates and radius so employees can check in.
+## Company data in the app
+- [ ] Company profile, 2027 holidays and weekly off, shifts in `HH:MM` (5.1 to 5.3)
+- [ ] Office location only if everyone works there; field staff flagged "can check in anywhere" (5.4)
+- [ ] Every employee: phone, role, supervisor, English name, joining date, salary entry (5.5, 5.6)
+- [ ] 2027 leave allowances per paid leave type entered (5.7)
+
+## Trial, then go
+- [ ] 3 to 5 people use it for two weeks on their own phones, one field worker among them if you have any
+- [ ] One month's payroll draft compared with the current method before the first real payroll (8)
+- [ ] Release order understood: server first, then the app (7)

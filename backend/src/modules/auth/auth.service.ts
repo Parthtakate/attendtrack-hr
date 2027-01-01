@@ -2,6 +2,7 @@ import {
   Injectable,
   UnauthorizedException,
   ForbiddenException,
+  BadRequestException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -10,6 +11,7 @@ import { createHash } from 'crypto';
 import { ulid } from 'ulid';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LoginDto, RefreshTokenDto } from './dto/auth.dto';
+import { AuthUser } from '../../common/decorators/current-user.decorator';
 
 @Injectable()
 export class AuthService {
@@ -80,8 +82,61 @@ export class AuthService {
         phone: user.phone,
         role: user.role,
         department: user.department,
+        geofenceExempt: user.geofenceExempt,
+        consentVersion: user.consentVersion,
+        consentAcceptedAt: user.consentAcceptedAt,
       },
     };
+  }
+
+  /** A signed-in person changes their own password; their other phones are signed out. */
+  async changePassword(
+    userId: string,
+    deviceId: string,
+    currentPassword: string,
+    newPassword: string,
+    ipAddress?: string,
+  ) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || user.deletedAt || !user.isActive) {
+      throw new UnauthorizedException('Invalid or inactive account');
+    }
+    const valid = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!valid) {
+      throw new BadRequestException({
+        code: 'CURRENT_PASSWORD_WRONG',
+        message: 'The current password is wrong',
+      });
+    }
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: userId }, data: { passwordHash } });
+      await tx.refreshToken.updateMany({
+        where: { userId, revokedAt: null, deviceId: { not: deviceId } },
+        data: { revokedAt: new Date() },
+      });
+      await tx.auditLog.create({
+        data: {
+          id: ulid(),
+          userId,
+          role: user.role,
+          action: 'PASSWORD_CHANGED',
+          module: 'AUTH',
+          ipAddress,
+        },
+      });
+    });
+    return { changed: true };
+  }
+
+  /** Records that this person accepted the privacy notice shown in the app. */
+  async recordConsent(userId: string, version: string) {
+    const consentAcceptedAt = new Date();
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { consentVersion: version, consentAcceptedAt },
+    });
+    return { consentVersion: version, consentAcceptedAt };
   }
 
   async refresh(dto: RefreshTokenDto) {
@@ -160,7 +215,12 @@ export class AuthService {
     };
   }
 
-  async resetPassword(phone: string, newPassword: string, ipAddress?: string) {
+  async resetPassword(
+    admin: AuthUser,
+    phone: string,
+    newPassword: string,
+    ipAddress?: string,
+  ) {
     const user = await this.prisma.user.findUnique({ where: { phone } });
     if (!user || user.deletedAt || !user.isActive) {
       throw new UnauthorizedException('Invalid or inactive account');
@@ -176,13 +236,15 @@ export class AuthService {
         where: { userId: user.id, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      // The log names the admin who did it, and whose password was reset.
       await tx.auditLog.create({
         data: {
           id: ulid(),
-          userId: user.id,
-          role: user.role,
+          userId: admin.userId,
+          role: admin.role,
           action: 'PASSWORD_RESET_COMPLETED',
           module: 'AUTH',
+          targetId: user.id,
           ipAddress,
         },
       });
@@ -209,7 +271,11 @@ export class AuthService {
     );
 
     const tokenHash = this.hashRefreshToken(refreshToken);
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    // The row expires when the token does, whatever JWT_REFRESH_EXPIRY says.
+    const decoded = this.jwtService.decode?.(refreshToken) as { exp?: number } | null;
+    const expiresAt = decoded?.exp
+      ? new Date(decoded.exp * 1000)
+      : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
     await this.prisma.refreshToken.create({
       data: {

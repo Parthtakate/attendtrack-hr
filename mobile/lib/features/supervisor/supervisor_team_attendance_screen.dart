@@ -21,6 +21,9 @@ class _SupervisorTeamAttendanceScreenState
   String? _error;
   List<Map<String, dynamic>> _records = [];
 
+  /// Today in India. Everyone who is checked in today fits in one page.
+  final _today = istDateString();
+
   @override
   void initState() {
     super.initState();
@@ -35,10 +38,7 @@ class _SupervisorTeamAttendanceScreenState
     try {
       final list = await ref
           .read(attendanceRepositoryProvider)
-          .getAttendanceHistory(
-            month: DateTime.now().month,
-            year: DateTime.now().year,
-          );
+          .getAttendanceHistory(date: _today, limit: 100);
       if (mounted) setState(() => _records = list);
     } catch (e) {
       if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
@@ -50,7 +50,16 @@ class _SupervisorTeamAttendanceScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Team Attendance')),
+      appBar: AppBar(
+        title: const Text('Team Attendance'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(24),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text('Today, $_today', style: const TextStyle(fontSize: 13)),
+          ),
+        ),
+      ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -59,7 +68,7 @@ class _SupervisorTeamAttendanceScreenState
                 )
               : _records.isEmpty
                   ? const Center(
-                      child: Text('No team attendance records found.'),
+                      child: Text('No team attendance records for today.'),
                     )
                   : RefreshIndicator(
                       onRefresh: _load,

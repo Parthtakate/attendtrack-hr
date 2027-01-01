@@ -198,6 +198,34 @@ class _HrEmployeeDetailsScreenState
     }
   }
 
+  /// Field staff may check in away from the office locations.
+  Future<void> _setGeofenceExempt(bool exempt) async {
+    try {
+      await ref.read(employeesRepositoryProvider).updateEmployee(
+        widget.employeeId,
+        {'geofenceExempt': exempt},
+      );
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              exempt
+                  ? 'Can now check in anywhere.'
+                  : 'Must now check in at an office location.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
+        );
+      }
+    }
+  }
+
   Future<void> _editEnglishName() async {
     final nameCtrl =
         TextEditingController(text: _emp?['englishName']?.toString() ?? '');
@@ -294,6 +322,16 @@ class _HrEmployeeDetailsScreenState
                           ListTile(
                             title: const Text('Role & Department'),
                             subtitle: Text('${_emp?['role']} • ${_emp?['department'] ?? 'General'}'),
+                          ),
+                          SwitchListTile(
+                            title: const Text('Can check in anywhere (field staff)'),
+                            subtitle: Text(
+                              _emp?['geofenceExempt'] == true
+                                  ? 'Check-in is accepted at any location.'
+                                  : 'Check-in is accepted only at an office location.',
+                            ),
+                            value: _emp?['geofenceExempt'] == true,
+                            onChanged: _setGeofenceExempt,
                           ),
                         ],
                       ),
