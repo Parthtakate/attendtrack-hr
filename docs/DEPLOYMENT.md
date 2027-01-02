@@ -11,6 +11,7 @@ Before you start: read `docs/PRIVACY_NOTICE.md`, and decide who the two admins w
 | Server hosting | Runs the API (Node 20) | Railway, Render, or any Linux machine with Docker. It must give you an https address (they all do) |
 | PostgreSQL | The database | Supabase (pick Mumbai or Singapore), the host's own PostgreSQL, or your own. Version 15 or newer |
 | Cloudflare R2 | Selfies and payslip PDFs | One private bucket. Cloudflare account > R2 > Create bucket (for example `attendtrack-private`), then Manage R2 API tokens > token with Object Read & Write on that bucket. Note the account id, access key id and secret |
+| (or) Supabase Storage | Selfies and payslip PDFs, without a card | In the same Supabase project: Storage > New bucket, **private** (for example `attendtrack-private`). Then Storage > Settings > S3 access keys > New access key. Note the S3 endpoint URL, the region, the access key id and the secret. Set `R2_ENDPOINT` + `R2_REGION` instead of `R2_ACCOUNT_ID` |
 | Firebase (optional) | Push notifications | You can launch without it: every notice also appears as a list in the app. Without Firebase the `FCM_*` settings stay empty and the server only logs the notifications |
 | Google Play (optional) | Handing out the app through the store | Needs a developer account, the public privacy policy URL and a location declaration (section 6.2). Direct APK install works without Play |
 | A domain (optional) | A stable address for the API | Railway and Render give you an https address for free; your own domain is nicer but not needed |
@@ -95,6 +96,7 @@ Every setting, with what breaks without it. `backend/.env.example` has the same 
 | `JWT_ACCESS_EXPIRY` | no | `15m` | How long one sign-in token lasts |
 | `JWT_REFRESH_EXPIRY` | no | `7d` | How long the app stays signed in without use |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | yes in production | – | Cloudflare R2 access. Missing in production: every check-in fails with "R2 storage is not configured" |
+| `R2_ENDPOINT`, `R2_REGION` | only with Supabase Storage | – | Point the same keys at another S3-compatible storage. For Supabase: `R2_ENDPOINT=https://<project-ref>.storage.supabase.co/storage/v1/s3`, `R2_REGION` = the project region (for example `ap-south-1`), keys from Storage > Settings > S3 access keys, and leave `R2_ACCOUNT_ID` empty |
 | `R2_BUCKET_NAME` | no | `attendtrack-private` | The bucket name |
 | `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY` | no | – | Firebase service account for push. Empty: notifications are only logged. `FCM_PRIVATE_KEY` goes on one line with `\n` for line breaks; the server converts them |
 | `SENTRY_DSN` | no | – | Not wired yet: the server sends nothing to Sentry. Leave empty |

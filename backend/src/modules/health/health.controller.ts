@@ -23,7 +23,7 @@ export class HealthController {
       throw new ServiceUnavailableException({ code: 'DATABASE_DOWN', message: 'Database not reachable' });
     }
     const r2Configured = Boolean(
-      this.configService.get('R2_ACCOUNT_ID') &&
+      (this.configService.get('R2_ACCOUNT_ID') || this.configService.get('R2_ENDPOINT')) &&
         this.configService.get('R2_ACCESS_KEY_ID') &&
         this.configService.get('R2_SECRET_ACCESS_KEY'),
     );

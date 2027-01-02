@@ -20,16 +20,21 @@ export class R2Service {
 
   constructor(private readonly configService: ConfigService) {
     const accountId = this.configService.get<string>('R2_ACCOUNT_ID');
+    const customEndpoint = this.configService.get<string>('R2_ENDPOINT');
     const accessKeyId = this.configService.get<string>('R2_ACCESS_KEY_ID');
     const secretAccessKey = this.configService.get<string>('R2_SECRET_ACCESS_KEY');
     this.bucket = this.configService.get<string>('R2_BUCKET_NAME') ?? 'attendtrack-private';
     this.isProduction = this.configService.get<string>('NODE_ENV') === 'production';
     this.localStorageRoot = path.resolve(process.cwd(), '.local-storage');
 
-    if (accountId && accessKeyId && secretAccessKey) {
+    const endpoint =
+      customEndpoint || (accountId ? `https://${accountId}.r2.cloudflarestorage.com` : undefined);
+    if (endpoint && accessKeyId && secretAccessKey) {
       this.client = new S3Client({
-        region: 'auto',
-        endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+        region: this.configService.get<string>('R2_REGION') || 'auto',
+        endpoint,
+        // Supabase Storage and most non-R2 S3 services only answer path-style requests.
+        forcePathStyle: Boolean(customEndpoint),
         credentials: {
           accessKeyId,
           secretAccessKey,
