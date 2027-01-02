@@ -52,7 +52,11 @@ class _SyncRepository extends FieldVisitRepository {
       ];
 
   @override
-  Future<List<FieldVisit>> listVisits({FieldVisitStatus? status}) async => [];
+  Future<FieldVisitPage> listVisits({
+    FieldVisitStatus? status,
+    int page = 1,
+  }) async =>
+      (items: <FieldVisit>[], totalPages: 1);
 
   @override
   Future<({int synced, int failed, Object? error})> syncPendingActions() async =>

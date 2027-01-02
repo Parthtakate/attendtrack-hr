@@ -31,6 +31,7 @@ describe('LocationAlertService', () => {
   const isMissing = {
     deletedAt: null,
     checkOutAt: null,
+    status: { in: ['PRESENT', 'LATE'] },
     locationAlertAt: null,
     deviceId: { not: 'SYSTEM' },
     checkInAt: { gte: oldestCheckIn, lte: cutoff },
@@ -61,7 +62,7 @@ describe('LocationAlertService', () => {
     expect(query.where).toEqual({ ...isMissing, employee: { isActive: true, deletedAt: null } });
     expect(query.select.employee.select.memberOfTeams.where).toEqual({
       removedAt: null,
-      supervisor: { isActive: true, deletedAt: null },
+      supervisor: { isActive: true, deletedAt: null, role: { not: 'EMPLOYEE' } },
     });
   });
 

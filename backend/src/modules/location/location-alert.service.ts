@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { FcmService } from '../../common/notifications/fcm.service';
-import { MAX_SHIFT_MS } from '../../common/shift';
+import { MAX_SHIFT_MS, OPEN_STATUSES } from '../../common/shift';
 
 const MINUTE_MS = 60_000;
 /** Phones send their location every 30 minutes: two missed ones, plus a margin. */
@@ -47,6 +47,8 @@ export class LocationAlertService implements OnModuleInit, OnModuleDestroy {
     const isMissing: Prisma.AttendanceWhereInput = {
       deletedAt: null,
       checkOutAt: null,
+      // HR closes a day with another status: the phone then stops sending.
+      status: { in: OPEN_STATUSES },
       locationAlertAt: null,
       // Approved leave is stored as attendance too.
       deviceId: { not: 'SYSTEM' },
@@ -72,7 +74,14 @@ export class LocationAlertService implements OnModuleInit, OnModuleDestroy {
               name: true,
               fcmToken: true,
               memberOfTeams: {
-                where: { removedAt: null, supervisor: { isActive: true, deletedAt: null } },
+                where: {
+                  removedAt: null,
+                  supervisor: {
+                    isActive: true,
+                    deletedAt: null,
+                    role: { not: Role.EMPLOYEE },
+                  },
+                },
                 select: { supervisor: { select: { fcmToken: true } } },
               },
             },

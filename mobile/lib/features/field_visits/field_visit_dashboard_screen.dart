@@ -31,6 +31,12 @@ class _FieldVisitDashboardScreenState
   List<FieldVisit> _visits = [];
   FieldVisitStatus? _filterStatus;
   bool _isLoading = true;
+  bool _isLoadingMore = false;
+  int _page = 1;
+  int _totalPages = 1;
+
+  /// Counts the reloads, so that a late answer to an earlier one is ignored.
+  int _requests = 0;
   final bool _isSubmitting = false;
   bool _isSyncing = false;
   int _pendingOfflineCount = 0;
@@ -72,6 +78,8 @@ class _FieldVisitDashboardScreenState
   }
 
   Future<void> _loadVisits() async {
+    if (!mounted) return;
+    final request = ++_requests;
     setState(() {
       _isLoading = true;
       _error = null;
@@ -80,12 +88,48 @@ class _FieldVisitDashboardScreenState
       final repo = ref.read(fieldVisitRepositoryProvider);
       // First, so the banner also shows when the list cannot load.
       await _loadPendingCount();
-      final list = await repo.listVisits(status: _filterStatus);
-      if (mounted) setState(() => _visits = list);
+      final page = await repo.listVisits(status: _filterStatus);
+      if (!mounted || request != _requests) return;
+      setState(() {
+        _visits = page.items;
+        _totalPages = page.totalPages;
+        _page = 1;
+      });
     } catch (e) {
-      if (mounted) setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
+      if (mounted && request == _requests) {
+        setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
+      }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted && request == _requests) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_isLoadingMore) return;
+    final request = _requests;
+    setState(() => _isLoadingMore = true);
+    try {
+      final page = await ref
+          .read(fieldVisitRepositoryProvider)
+          .listVisits(status: _filterStatus, page: _page + 1);
+      if (!mounted || request != _requests) return;
+      setState(() {
+        final known = _visits.map((v) => v.id).toSet();
+        _visits = [
+          ..._visits,
+          ...page.items.where((v) => !known.contains(v.id)),
+        ];
+        _totalPages = page.totalPages;
+        _page++;
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ApiErrorMapper.toFriendlyMessage(e))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingMore = false);
     }
   }
 
@@ -179,6 +223,7 @@ class _FieldVisitDashboardScreenState
         : _isSupervisor
             ? 'Team Field Visits'
             : 'My Assigned Visits';
+    final hasMore = _page < _totalPages;
 
     return Scaffold(
       appBar: AppBar(title: Text(title)),
@@ -252,8 +297,21 @@ class _FieldVisitDashboardScreenState
                           : RefreshIndicator(
                               onRefresh: _loadVisits,
                               child: ListView.builder(
-                                itemCount: _visits.length,
+                                // The last row must not hide behind the button.
+                                padding:
+                                    EdgeInsets.only(bottom: _isHrOrAdmin ? 88 : 0),
+                                itemCount: _visits.length + (hasMore ? 1 : 0),
                                 itemBuilder: (ctx, i) {
+                                  if (i == _visits.length) {
+                                    return Center(
+                                      child: TextButton(
+                                        onPressed: _isLoadingMore ? null : _loadMore,
+                                        child: Text(
+                                          _isLoadingMore ? 'Loading...' : 'Show More',
+                                        ),
+                                      ),
+                                    );
+                                  }
                                   final v = _visits[i];
                                   return Card(
                                     child: ListTile(

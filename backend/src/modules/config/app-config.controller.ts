@@ -18,6 +18,7 @@ import {
   UpdateAppConfigDto,
   UpdateCompanyProfileDto,
   UpdateOfficeDto,
+  UpdateSalaryPolicyDto,
 } from './dto/app-config.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -92,7 +93,7 @@ export class AppConfigController {
   @Roles(Role.ADMIN)
   updateSalaryPolicy(
     @CurrentUser() user: AuthUser,
-    @Body() body: { basicPct: number; hraPct: number; allowancesPct: number },
+    @Body() body: UpdateSalaryPolicyDto,
     @Req() req: Request,
   ) {
     return this.appConfigService.updateSalaryPolicy(user, body, req.ip);

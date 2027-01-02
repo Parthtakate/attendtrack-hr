@@ -9,6 +9,19 @@ import {
 } from '@nestjs/common';
 import { Response, Request } from 'express';
 
+/**
+ * A database error repeats the refused data, for example the salaries of a whole payroll.
+ * Only its kind, its code and the place in the code may reach the log.
+ */
+function forLog(error: Error): { message: string; stack?: string } {
+  if (!error.name.startsWith('PrismaClient')) return error;
+  const { code } = error as { code?: string };
+  return {
+    message: code ? `${error.name} ${code}` : error.name,
+    stack: error.stack?.split('\n').filter((line) => /^ {4}at /.test(line)).join('\n'),
+  };
+}
+
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
@@ -25,10 +38,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     // Log server-side failures without logging request bodies or credentials.
     if (status >= 500) {
-      const error =
-        exception instanceof Error
-          ? exception
-          : new Error(String(exception));
+      const error = forLog(
+        exception instanceof Error ? exception : new Error(String(exception)),
+      );
 
       this.logger.error(
         `${request.method} ${request.url} - ${error.message}`,

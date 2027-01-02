@@ -17,8 +17,11 @@ class _FakeFieldVisitRepository extends FieldVisitRepository {
   Future<List<OfflineVisitAction>> getOfflineActions() async => [];
 
   @override
-  Future<List<FieldVisit>> listVisits({FieldVisitStatus? status}) async {
-    return [
+  Future<FieldVisitPage> listVisits({
+    FieldVisitStatus? status,
+    int page = 1,
+  }) async {
+    final items = [
       FieldVisit(
         id: 'fv-1',
         title: 'Site Inspection',
@@ -31,6 +34,30 @@ class _FakeFieldVisitRepository extends FieldVisitRepository {
         address: 'Mumbai',
       ),
     ];
+    return (items: items, totalPages: 1);
+  }
+}
+
+/// Three visits on two pages; the second page repeats one, as after a new visit.
+class _TwoPagesRepository extends _FakeFieldVisitRepository {
+  @override
+  Future<FieldVisitPage> listVisits({
+    FieldVisitStatus? status,
+    int page = 1,
+  }) async {
+    FieldVisit visit(String id) => FieldVisit(
+          id: id,
+          title: 'Visit $id',
+          purpose: 'Check',
+          employeeId: 'emp-1',
+          employeeName: 'Ravi Kumar',
+          visitDate: '2026-12-20',
+          scheduledTime: '10:30',
+        );
+    return (
+      items: page == 1 ? [visit('3'), visit('2')] : [visit('2'), visit('1')],
+      totalPages: 2,
+    );
   }
 }
 
@@ -112,6 +139,31 @@ OfflineVisitAction _action(String id, String visitId, int minute) =>
     );
 
 void main() {
+  testWidgets('Show More adds the visits of the next page once', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          fieldVisitRepositoryProvider.overrideWithValue(_TwoPagesRepository()),
+        ],
+        child: const MaterialApp(
+          home: FieldVisitDashboardScreen(
+            currentUserId: 'emp-1',
+            currentUserRole: 'EMPLOYEE',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Visit 1'), findsNothing);
+
+    await tester.tap(find.text('Show More'));
+    await tester.pumpAndSettle();
+    for (final id in ['3', '2', '1']) {
+      expect(find.text('Visit $id'), findsOneWidget);
+    }
+    expect(find.text('Show More'), findsNothing);
+  });
+
   testWidgets('FieldVisitDashboardScreen renders visits for EMPLOYEE',
       (tester) async {
     await tester.pumpWidget(

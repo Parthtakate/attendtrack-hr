@@ -195,14 +195,15 @@ export class FieldVisitsService {
         where: { supervisorId: user.userId, removedAt: null },
         select: { employeeId: true },
       });
-      const teamIds = team.map((t) => t.employeeId);
+      // Their own visits too.
+      const visibleIds = [user.userId, ...team.map((t) => t.employeeId)];
       if (query.employeeId) {
-        if (!teamIds.includes(query.employeeId)) {
+        if (!visibleIds.includes(query.employeeId)) {
           throw new ForbiddenException('Employee is not in your assigned team');
         }
         where.employeeId = query.employeeId;
       } else {
-        where.employeeId = { in: teamIds };
+        where.employeeId = { in: visibleIds };
       }
     } else if (query.employeeId) {
       where.employeeId = query.employeeId;
@@ -216,7 +217,8 @@ export class FieldVisitsService {
     const [items, total] = await Promise.all([
       this.prisma.fieldVisit.findMany({
         where,
-        orderBy: { visitDate: 'desc' },
+        // The id keeps visits of the same day in one order, so no page skips one.
+        orderBy: [{ visitDate: 'desc' }, { id: 'desc' }],
         skip,
         take: query.limit,
         include: {
@@ -252,7 +254,7 @@ export class FieldVisitsService {
       throw new ForbiddenException('Access denied');
     }
 
-    if (user.role === Role.SUPERVISOR) {
+    if (user.role === Role.SUPERVISOR && visit.employeeId !== user.userId) {
       const assignment = await this.prisma.supervisorTeam.findFirst({
         where: {
           supervisorId: user.userId,

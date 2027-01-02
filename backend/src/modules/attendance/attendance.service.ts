@@ -708,15 +708,18 @@ export class AttendanceService {
         ? workedStatus(workDurationMin)
         : existing.status;
 
+    const status = body.status ?? newStatus;
+    const isOver = newCheckOutAt !== null || !OPEN_STATUSES.includes(status);
+
     return this.prisma.$transaction(async (tx) => {
       await waitForPayrollMonth(tx, existing.date);
       const updated = await tx.attendance.update({
         where: { id: attendanceId },
         data: {
           checkOutAt: newCheckOutAt,
-          status: body.status ?? newStatus,
+          status,
           workDurationMin,
-          locationAlertAt: newCheckOutAt ? null : undefined,
+          locationAlertAt: isOver ? null : undefined,
         },
       });
 

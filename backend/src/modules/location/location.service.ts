@@ -169,7 +169,7 @@ export class LocationService {
       throw new ForbiddenException('Employees can only view their own location timeline');
     }
 
-    if (user.role === Role.SUPERVISOR) {
+    if (user.role === Role.SUPERVISOR && query.employeeId !== user.userId) {
       const assignment = await this.prisma.supervisorTeam.findFirst({
         where: {
           supervisorId: user.userId,

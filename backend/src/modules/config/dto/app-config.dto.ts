@@ -25,6 +25,24 @@ export class UpdateAppConfigDto {
   forceUpdateMessage?: string;
 }
 
+/** All three are needed: a payroll cannot be calculated without one of them. */
+export class UpdateSalaryPolicyDto {
+  @ApiProperty({ example: 50 })
+  @IsNumber()
+  @Min(0)
+  basicPct!: number;
+
+  @ApiProperty({ example: 20 })
+  @IsNumber()
+  @Min(0)
+  hraPct!: number;
+
+  @ApiProperty({ example: 30 })
+  @IsNumber()
+  @Min(0)
+  allowancesPct!: number;
+}
+
 export class CreateOfficeDto {
   @ApiProperty({ example: 'Head Office' })
   @IsString()

@@ -224,6 +224,7 @@ export class EmployeesService {
       });
 
       if (dto.supervisorId) {
+        await this.assertCanSupervise(tx, dto.supervisorId, created.id);
         await tx.supervisorTeam.create({
           data: {
             id: ulid(),
@@ -388,6 +389,15 @@ export class EmployeesService {
         select: { id: true, name: true, role: true },
       });
 
+      // An employee has no team: its people are free for another supervisor.
+      const { count: teamMembersReleased } =
+        dto.role === Role.EMPLOYEE
+          ? await tx.supervisorTeam.updateMany({
+              where: { supervisorId: id, removedAt: null },
+              data: { removedAt: new Date() },
+            })
+          : { count: 0 };
+
       await tx.auditLog.create({
         data: {
           id: ulid(),
@@ -396,13 +406,34 @@ export class EmployeesService {
           action: 'ROLE_CHANGED',
           module: 'EMPLOYEES',
           targetId: id,
-          meta: { newRole: dto.role },
+          meta: { newRole: dto.role, teamMembersReleased },
           ipAddress,
         },
       });
 
       return updated;
     });
+  }
+
+  /** The app offers supervisors, HR and admins. */
+  private async assertCanSupervise(
+    tx: Prisma.TransactionClient,
+    supervisorId: string,
+    employeeId: string,
+  ): Promise<void> {
+    if (supervisorId === employeeId) {
+      throw new BadRequestException('A person cannot be their own supervisor');
+    }
+    const supervisor = await tx.user.findUnique({
+      where: { id: supervisorId },
+      select: { role: true, isActive: true, deletedAt: true },
+    });
+    if (!supervisor || supervisor.deletedAt || !supervisor.isActive) {
+      throw new NotFoundException('Supervisor not found or inactive');
+    }
+    if (supervisor.role === Role.EMPLOYEE) {
+      throw new BadRequestException('This person is not a supervisor. Change their role first.');
+    }
   }
 
   async assignSupervisor(
@@ -412,6 +443,15 @@ export class EmployeesService {
     ipAddress?: string,
   ) {
     return this.prisma.$transaction(async (tx) => {
+      const employee = await tx.user.findUnique({
+        where: { id: employeeId },
+        select: { deletedAt: true },
+      });
+      if (!employee || employee.deletedAt) {
+        throw new NotFoundException('Employee not found');
+      }
+      await this.assertCanSupervise(tx, dto.supervisorId, employeeId);
+
       await tx.supervisorTeam.updateMany({
         where: { employeeId, removedAt: null },
         data: { removedAt: new Date() },

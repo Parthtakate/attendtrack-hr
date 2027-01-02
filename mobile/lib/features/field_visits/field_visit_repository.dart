@@ -14,6 +14,9 @@ final fieldVisitRepositoryProvider = Provider<FieldVisitRepository>((ref) {
   );
 });
 
+/// One page of visits, the latest date first, and how many pages there are in all.
+typedef FieldVisitPage = ({List<FieldVisit> items, int totalPages});
+
 class FieldVisitRepository {
   FieldVisitRepository(this._dio, [this._currentUserId]);
 
@@ -166,18 +169,28 @@ class FieldVisitRepository {
     return double.tryParse(v.toString());
   }
 
-  Future<List<FieldVisit>> listVisits({FieldVisitStatus? status}) async {
+  /// The server gives at most 100 per page.
+  Future<FieldVisitPage> listVisits({
+    FieldVisitStatus? status,
+    int page = 1,
+  }) async {
     final res = await _dio.get<Map<String, dynamic>>(
       '/field-visits',
       queryParameters: {
         if (status != null) 'status': status.name,
+        'page': page,
+        'limit': 100,
       },
     );
     final data = res.data?['data'] as Map<String, dynamic>? ?? {};
     final items = (data['items'] as List<dynamic>? ?? [])
         .cast<Map<String, dynamic>>();
 
-    return items.map(_fromJson).toList();
+    final meta = data['meta'] as Map<String, dynamic>? ?? {};
+    return (
+      items: items.map(_fromJson).toList(),
+      totalPages: meta['totalPages'] as int? ?? 1,
+    );
   }
 
   FieldVisit _fromJson(Map<String, dynamic> j) {

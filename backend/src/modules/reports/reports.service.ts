@@ -11,6 +11,13 @@ function getIstDateString(date: Date): string {
   }).format(date);
 }
 
+/** The "Present Today" number and the list behind it. */
+const PRESENT_STATUSES: AttendanceStatus[] = [
+  AttendanceStatus.PRESENT,
+  AttendanceStatus.LATE,
+  AttendanceStatus.HALF_DAY,
+];
+
 @Injectable()
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -159,12 +166,7 @@ export class ReportsService {
       attendances,
     );
 
-    const presentToday = attendances.filter(
-      (a) =>
-        a.status === AttendanceStatus.PRESENT ||
-        a.status === AttendanceStatus.LATE ||
-        a.status === AttendanceStatus.HALF_DAY,
-    ).length;
+    const presentToday = attendances.filter((a) => PRESENT_STATUSES.includes(a.status)).length;
     const lateToday = attendances.filter(
       (a) => a.status === AttendanceStatus.LATE,
     ).length;
@@ -210,7 +212,7 @@ export class ReportsService {
           where: {
             date,
             deletedAt: null,
-            status: { in: [AttendanceStatus.PRESENT, AttendanceStatus.LATE] },
+            status: { in: PRESENT_STATUSES },
             employee: employeeWhere,
           },
           orderBy: { checkInAt: 'asc' },
