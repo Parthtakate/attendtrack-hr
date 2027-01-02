@@ -6,6 +6,7 @@ import {
   IsBoolean,
   IsNumber,
   Matches,
+  Max,
   MaxLength,
   MinLength,
   Min,
@@ -39,13 +40,18 @@ export class CreateEmployeeDto extends EnglishNameDto {
   employeeCode?: string;
 
   @ApiProperty({ example: 'Amit Sharma' })
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value,
+  )
   @IsString()
-  @IsNotEmpty()
+  @IsNotEmpty({ message: 'Enter the name' })
   name!: string;
 
   @ApiProperty({ example: '+919876543299' })
   @IsString()
-  @IsNotEmpty()
+  @Matches(/^\+[1-9]\d{7,14}$/, {
+    message: 'Enter the phone with the country code, like +919876543210',
+  })
   phone!: string;
 
   @ApiProperty({ example: 'Temp@1234xyz' })
@@ -96,7 +102,11 @@ export class CreateEmployeeDto extends EnglishNameDto {
 export class UpdateEmployeeDto extends EnglishNameDto {
   @ApiPropertyOptional()
   @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value,
+  )
   @IsString()
+  @IsNotEmpty({ message: 'Enter the name' })
   name?: string;
 
   @ApiPropertyOptional()
@@ -160,6 +170,7 @@ export class CreateSalaryConfigDto {
   @Type(() => Number)
   @IsNumber({}, { message: 'Enter the monthly salary' })
   @Min(0.01, { message: 'The salary must be more than 0' })
+  @Max(99_999_999, { message: 'The salary is too large' })
   monthlySalary?: number;
 
   @ApiPropertyOptional({ example: 800 })
@@ -167,6 +178,7 @@ export class CreateSalaryConfigDto {
   @Type(() => Number)
   @IsNumber({}, { message: 'Enter the daily rate' })
   @Min(0.01, { message: 'The salary must be more than 0' })
+  @Max(99_999_999, { message: 'The salary is too large' })
   dailyRate?: number;
 
   @ApiProperty({ example: '2026-12-01' })

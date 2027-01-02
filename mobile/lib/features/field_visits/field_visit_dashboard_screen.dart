@@ -198,8 +198,8 @@ class _FieldVisitDashboardScreenState
           visitId: visit.id,
           initialVisit: visit,
           canAssign: _isHrOrAdmin,
-          canUpdateStatus:
-              _isEmployee && visit.employeeId == widget.currentUserId,
+          canUpdateStatus: (_isEmployee || _isSupervisor) &&
+              visit.employeeId == widget.currentUserId,
           onUpdated: _loadVisits,
           onQueued: (action) {
             // The list cannot reload now, so show what the user saved.

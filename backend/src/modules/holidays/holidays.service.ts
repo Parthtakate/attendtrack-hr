@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ulid } from 'ulid';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
@@ -232,7 +232,7 @@ export class HolidaysService {
   ) {
     const existing = await this.prisma.companyHoliday.findUnique({ where: { id } });
     if (!existing) {
-      throw new BadRequestException('Company holiday not found');
+      throw new NotFoundException('Company holiday not found');
     }
     const nextName = dto.name !== undefined ? dto.name.trim() : existing.name;
     const nextDate = dto.date !== undefined ? toUtcDate(dto.date) : existing.date;

@@ -5,8 +5,13 @@ import {
   IsInt,
   IsBoolean,
   IsArray,
+  Matches,
   Min,
 } from 'class-validator';
+
+/** 24-hour clock, for example 09:00 or 21:30. */
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+const TIME_MESSAGE = 'Time must be HH:MM on the 24-hour clock, like 09:00 or 21:30';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -23,12 +28,12 @@ export class CreateShiftDto {
 
   @ApiProperty({ example: '09:00' })
   @IsString()
-  @IsNotEmpty()
+  @Matches(TIME_PATTERN, { message: TIME_MESSAGE })
   startTime!: string;
 
   @ApiProperty({ example: '18:00' })
   @IsString()
-  @IsNotEmpty()
+  @Matches(TIME_PATTERN, { message: TIME_MESSAGE })
   endTime!: string;
 
   @ApiPropertyOptional({ default: 60 })
@@ -71,6 +76,41 @@ export class CreateShiftDto {
   @IsOptional()
   @IsArray()
   weeklyOffs?: string[];
+}
+
+export class UpdateShiftDto {
+  @ApiPropertyOptional({ example: 'General Day Shift' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  name?: string;
+
+  @ApiPropertyOptional({ example: '09:00' })
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: TIME_MESSAGE })
+  startTime?: string;
+
+  @ApiPropertyOptional({ example: '18:00' })
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: TIME_MESSAGE })
+  endTime?: string;
+
+  @ApiPropertyOptional({ default: 10 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  graceMinutes?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isNightShift?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
 }
 
 export class AssignShiftDto {

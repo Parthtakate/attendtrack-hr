@@ -143,6 +143,13 @@ export class LeaveBalancesService {
         }
       }
     }
+    const person = await this.prisma.user.findUnique({
+      where: { id: employeeId },
+      select: { deletedAt: true },
+    });
+    if (!person || person.deletedAt) {
+      throw new NotFoundException('Employee not found');
+    }
     const balances = await this.forEmployees(this.prisma, [employeeId], year);
     return balances.get(employeeId)!;
   }

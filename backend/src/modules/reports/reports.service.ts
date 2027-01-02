@@ -190,6 +190,9 @@ export class ReportsService {
   async getDailySummaryDetails(category: string, dateStr?: string) {
     const targetDateStr = dateStr ?? getIstDateString(new Date());
     const date = new Date(`${targetDateStr}T00:00:00.000Z`);
+    if (Number.isNaN(date.getTime())) {
+      throw new BadRequestException('Invalid date format. Expected YYYY-MM-DD');
+    }
     const employeeWhere = { isActive: true, deletedAt: null, role: Role.EMPLOYEE };
 
     switch (category) {

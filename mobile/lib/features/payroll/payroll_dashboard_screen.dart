@@ -341,6 +341,13 @@ class _PayrollDashboardScreenState extends ConsumerState<PayrollDashboardScreen>
                         else
                           ..._batches.map((b) {
                           final status = b['status'] as String;
+                          // An older draft cannot be finalized; the server refuses it.
+                          final isNewest = _batches.every((o) =>
+                              identical(o, b) ||
+                              o['month'] != b['month'] ||
+                              o['year'] != b['year'] ||
+                              (o['version'] as num? ?? 0) <=
+                                  (b['version'] as num? ?? 0));
                           return Card(
                             child: ListTile(
                               title: Text('${b['month']}/${b['year']} (v${b['version']})'),
@@ -348,14 +355,19 @@ class _PayrollDashboardScreenState extends ConsumerState<PayrollDashboardScreen>
                                 'Status: $status'
                                 '${b['correctsBatchId'] != null ? ' • Correction' : ''}',
                               ),
-                              trailing: status == 'DRAFT'
-                                  ? TextButton(
-                                      onPressed: _isFinalizing
-                                          ? null
-                                          : () => _finalize(b['id'] as String),
-                                      child: const Text('Finalize'),
-                                    )
-                                  : const Icon(Icons.lock, color: Colors.green),
+                              trailing: status != 'DRAFT'
+                                  ? const Icon(Icons.lock, color: Colors.green)
+                                  : isNewest
+                                      ? TextButton(
+                                          onPressed: _isFinalizing
+                                              ? null
+                                              : () => _finalize(b['id'] as String),
+                                          child: const Text('Finalize'),
+                                        )
+                                      : const Text(
+                                          'Outdated',
+                                          style: TextStyle(color: Colors.grey),
+                                        ),
                               onTap: () => _openBatch(b['id'] as String),
                             ),
                           );

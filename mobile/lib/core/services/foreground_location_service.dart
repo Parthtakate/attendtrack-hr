@@ -15,6 +15,13 @@ void startLocationCallback() {
 
 class LocationTaskHandler extends TaskHandler {
   static const _uuid = Uuid();
+
+  /// How long after a failed location reading the next try is; up to
+  /// [_maxTriesPerCycle] tries in each 30-minute cycle. Tests shorten it.
+  static Duration retryAfter = const Duration(minutes: 2);
+  static const _maxTriesPerCycle = 5;
+  Timer? _retry;
+  int _failedTries = 0;
   // Tracking runs apart from the app's screens, so it needs its own API client.
   final _container = ProviderContainer();
   String? _attendanceId;
@@ -56,6 +63,8 @@ class LocationTaskHandler extends TaskHandler {
       unawaited(_stop());
       return;
     }
+    _failedTries = 0;
+    _retry?.cancel();
     unawaited(ForegroundLocationService.updateNotification());
     unawaited(_sendLocationPing());
   }
@@ -90,14 +99,25 @@ class LocationTaskHandler extends TaskHandler {
         return;
       }
 
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 20),
-        ),
-      );
+      final Position position;
+      try {
+        position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 20),
+          ),
+        );
+      } catch (_) {
+        // No GPS fix, for example indoors. Waiting 30 minutes would raise a
+        // false "no location" alert on the server.
+        _retryLater();
+        return;
+      }
 
-      if (position.accuracy > 100) return;
+      if (position.accuracy > 100) {
+        _retryLater();
+        return;
+      }
 
       // The access token expires between pings; this client renews it when needed.
       final dio = _container.read(dioClientProvider)..options.baseUrl = _baseUrl!;
@@ -114,14 +134,31 @@ class LocationTaskHandler extends TaskHandler {
       );
     } on DioException catch (e) {
       // Checked out by HR, or open for too long: no location is accepted any more.
-      if (e.response?.statusCode == 409) await _stop();
+      final status = e.response?.statusCode;
+      if (status == 409) {
+        await _stop();
+      } else if (status == null || status >= 500) {
+        // No connection, or the server failed: worth trying again soon.
+        _retryLater();
+      }
     } catch (_) {
-      // The next cycle will retry; the server alerts when nothing arrives for 70 minutes.
+      _retryLater();
     }
+  }
+
+  void _retryLater() {
+    if (_failedTries >= _maxTriesPerCycle) return;
+    _failedTries++;
+    _retry?.cancel();
+    _retry = Timer(retryAfter, () {
+      if (_isShiftOver) return;
+      unawaited(_sendLocationPing());
+    });
   }
 
   @override
   Future<void> onDestroy(DateTime timestamp) async {
+    _retry?.cancel();
     await _locationSwitch?.cancel();
     _container.dispose();
   }

@@ -18,6 +18,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { R2Service } from '../../common/storage/r2.service';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { LEAVE_DEVICE_ID, MAX_SHIFT_MS, OPEN_STATUSES, workedStatus } from '../../common/shift';
+import { parseDateOnly } from '../../common/date-only';
 import { finalizedPayrollMonths, waitForPayrollMonth } from '../../common/payroll-period';
 import {
   CheckInDto,
@@ -492,7 +493,7 @@ export class AttendanceService {
     }
 
     if (query.date) {
-      where.date = new Date(`${query.date}T00:00:00.000Z`);
+      where.date = parseDateOnly(query.date);
     } else if (query.month && query.year) {
       const start = new Date(Date.UTC(query.year, query.month - 1, 1));
       const end = new Date(Date.UTC(query.year, query.month, 1));

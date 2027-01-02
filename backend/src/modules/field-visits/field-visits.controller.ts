@@ -78,7 +78,7 @@ export class FieldVisitsController {
   }
 
   @Patch(':id/status')
-  @Roles(Role.EMPLOYEE, Role.ADMIN, Role.HR)
+  @Roles(Role.EMPLOYEE, Role.SUPERVISOR, Role.ADMIN, Role.HR)
   updateStatus(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,

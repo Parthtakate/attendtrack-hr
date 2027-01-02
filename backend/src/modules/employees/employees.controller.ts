@@ -59,11 +59,14 @@ export class EmployeesController {
     @Query('module') module?: string,
     @Query('action') action?: string,
     @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
     return this.employeesService.getAuditLogs({
       module,
       action,
-      page: page ? Number(page) : 1,
+      // Bad or missing numbers fall back to the defaults; at most 100 rows a page.
+      page: Math.max(1, Math.floor(Number(page)) || 1),
+      limit: Math.min(100, Math.max(1, Math.floor(Number(limit)) || 30)),
     });
   }
 

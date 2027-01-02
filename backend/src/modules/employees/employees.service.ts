@@ -248,6 +248,12 @@ export class EmployeesService {
       });
 
       return created;
+    }).catch((err: unknown) => {
+      // Two taps at once: the first one has created the person.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException('Phone number or employee code already registered');
+      }
+      throw err;
     });
   }
 

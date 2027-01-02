@@ -48,6 +48,9 @@ class _FakePayroll extends PayrollRepository {
   _FakePayroll([this.batch]) : super(Dio());
 
   Map<String, dynamic>? batch;
+
+  /// Further batches shown in the history list.
+  List<Map<String, dynamic>> more = [];
   Object? openError;
   Completer<void>? finalizing;
   final finalized = <String>[];
@@ -55,7 +58,7 @@ class _FakePayroll extends PayrollRepository {
 
   @override
   Future<List<Map<String, dynamic>>> listBatches() async =>
-      [if (batch != null) batch!];
+      [if (batch != null) batch!, ...more];
 
   @override
   Future<Map<String, dynamic>> getMonthWorkingDays({
@@ -205,6 +208,18 @@ void main() {
       ('Monthly Salary', 'INR 25000.00'),
       ('Per-Day Salary', 'INR 1000.00'),
     ]);
+  });
+
+  testWidgets('an outdated draft has no Finalize button', (tester) async {
+    final payroll = _FakePayroll(_batch())
+      ..more = [
+        _batch(extra: {'id': 'b-2', 'version': 2, 'status': 'FINALIZED'}),
+        _batch(extra: {'id': 'b-3', 'month': 12, 'version': 1}),
+      ];
+    await open(tester, payroll);
+    // 11/2026 v1 is outdated (v2 exists); the 12/2026 draft is the newest of its month.
+    expect(find.text('Outdated'), findsOneWidget);
+    expect(find.text('Finalize'), findsOneWidget);
   });
 
   testWidgets('asks before finalizing, and sends it once', (tester) async {

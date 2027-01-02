@@ -24,6 +24,9 @@ class _NoCamera extends CameraPlatform {
 
 class _FakeGps extends GeolocatorPlatform {
   LocationPermission permission = LocationPermission.whileInUse;
+
+  /// Thrown by [getCurrentPosition] while set, like a phone without a GPS fix.
+  Object? readError;
   LocationPermission answer = LocationPermission.denied;
   LocationAccuracyStatus accuracy = LocationAccuracyStatus.precise;
   bool locationOn = true;
@@ -51,6 +54,8 @@ class _FakeGps extends GeolocatorPlatform {
   @override
   Future<Position> getCurrentPosition({LocationSettings? locationSettings}) async {
     reads++;
+    final error = readError;
+    if (error != null) throw error;
     return Position(
       latitude: 12.97,
       longitude: 77.59,
@@ -568,6 +573,55 @@ void main() {
       expect(running, !stops);
     });
   }
+
+  testWidgets('a failed location reading is retried before the next cycle',
+      (tester) async {
+    await openApp(tester);
+    final overrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = overrides);
+    LocationTaskHandler.retryAfter = const Duration(milliseconds: 40);
+    addTearDown(
+      () => LocationTaskHandler.retryAfter = const Duration(minutes: 2),
+    );
+    late HttpServer server;
+    var received = 0;
+    await tester.runAsync(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) {
+        received++;
+        request.response
+          // The server fails once, then accepts the location.
+          ..statusCode = received == 1 ? 500 : 201
+          ..close();
+      });
+    });
+    saved['${savedKey}baseUrl'] = 'http://127.0.0.1:${server.port}';
+    // No GPS fix at first, like a phone indoors.
+    gps.readError = TimeoutException('no fix');
+    final handler = LocationTaskHandler();
+    await tester.runAsync(() async {
+      Future<void> waitFor(bool Function() done, String what) async {
+        final end = DateTime.now().add(const Duration(seconds: 5));
+        while (!done()) {
+          if (DateTime.now().isAfter(end)) fail('timed out: $what');
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+      }
+
+      await handler.onStart(DateTime.now(), TaskStarter.developer);
+      handler.onRepeatEvent(DateTime.now());
+      await waitFor(() => gps.reads >= 2, 'a retry after the failed reading');
+      gps.readError = null;
+      await waitFor(() => received >= 2, 'a retry after the failed request');
+      // A successful ping ends the retries.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await handler.onDestroy(DateTime.now());
+      await server.close(force: true);
+    });
+    expect(received, 2);
+    expect(running, isTrue);
+  });
 
   testWidgets('a stop that was cancelled by an update is repeated',
       (tester) async {

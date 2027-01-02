@@ -9,6 +9,7 @@ import { FieldVisitStatus, Prisma, Role } from '@prisma/client';
 import { ulid } from 'ulid';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
+import { parseDateOnly } from '../../common/date-only';
 import {
   AssignFieldVisitDto,
   CreateFieldVisitDto,
@@ -138,7 +139,7 @@ export class FieldVisitsService {
       throw new BadRequestException('Longitude must be between -180 and 180');
     }
 
-    const visitDate = new Date(`${dto.visitDate}T00:00:00.000Z`);
+    const visitDate = parseDateOnly(dto.visitDate, 'visitDate');
 
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.fieldVisit.create({
@@ -280,6 +281,16 @@ export class FieldVisitsService {
     if (!visit || visit.deletedAt) {
       throw new NotFoundException('Field visit not found');
     }
+    if (visit.status === FieldVisitStatus.COMPLETED) {
+      throw new BadRequestException('A completed visit cannot be given to someone else');
+    }
+    const target = await this.prisma.user.findUnique({
+      where: { id: dto.employeeId },
+      select: { isActive: true, deletedAt: true },
+    });
+    if (!target || target.deletedAt || !target.isActive) {
+      throw new NotFoundException('Target employee not found or inactive');
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.fieldVisit.update({
@@ -319,8 +330,11 @@ export class FieldVisitsService {
       throw new NotFoundException('Field visit not found');
     }
 
-    if (user.role === Role.EMPLOYEE && visit.employeeId !== user.userId) {
-      throw new ForbiddenException('Employees can only update their own assigned visits');
+    if (
+      (user.role === Role.EMPLOYEE || user.role === Role.SUPERVISOR) &&
+      visit.employeeId !== user.userId
+    ) {
+      throw new ForbiddenException('Only the assigned person can update this visit');
     }
 
     if (dto.idempotencyKey && visit.lastIdempotencyKey === dto.idempotencyKey) {

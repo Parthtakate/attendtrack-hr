@@ -31,6 +31,18 @@ describe('overnight bugs', () => {
   /** The date in India. */
   const today = () => new Date(Date.now() + 5.5 * HOUR_MS).toISOString().slice(0, 10);
 
+  const makeVisit = (by: Person, forWhom: Person, body: object = {}) =>
+    server.call(by, 'POST', '/field-visits', {
+      title: 'Visit',
+      purpose: 'Check',
+      employeeId: forWhom.id,
+      visitDate: today(),
+      scheduledTime: '10:00',
+      lat: 19,
+      lng: 72,
+      ...body,
+    });
+
   /** Checked in two hours ago, and no location since. */
   const openShift = (who: Person) =>
     server.attended(who, today(), {
@@ -115,15 +127,7 @@ describe('overnight bugs', () => {
     const stranger = await server.person(Role.EMPLOYEE);
     const visits: Record<string, string> = {};
     for (const who of [supervisor, employee, stranger]) {
-      const made = await server.call(hr, 'POST', '/field-visits', {
-        title: 'Visit',
-        purpose: 'Check',
-        employeeId: who.id,
-        visitDate: today(),
-        scheduledTime: '10:00',
-        lat: 19,
-        lng: 72,
-      });
+      const made = await makeVisit(hr, who);
       expect(made.status).toBe(201);
       visits[who.id] = made.data.id;
     }
@@ -141,6 +145,150 @@ describe('overnight bugs', () => {
     expect(all.data.items.map((v: { employeeId: string }) => v.employeeId).sort()).toEqual(
       [supervisor.id, employee.id].sort(),
     );
+  });
+
+  it('B10: wrong input gets a clear message, not a server error', async () => {
+    expect((await server.call(hr, 'GET', '/attendance?date=abc')).status).toBe(400);
+    expect(
+      (await server.call(hr, 'GET', `/location/timeline?employeeId=${employee.id}&date=abc`))
+        .status,
+    ).toBe(400);
+    expect(
+      (await server.call(hr, 'GET', '/reports/daily/details?category=presentToday&date=abc'))
+        .status,
+    ).toBe(400);
+    expect((await makeVisit(hr, employee, { visitDate: 'abc' })).status).toBe(400);
+    expect((await makeVisit(hr, employee, { visitDate: '2027-02-31' })).status).toBe(400);
+    expect(
+      (await server.call(admin, 'GET', '/employees/audit-logs/list?page=abc&limit=0')).status,
+    ).toBe(200);
+    const salary = await server.call(admin, 'POST', `/employees/${employee.id}/salary`, {
+      salaryType: 'MONTHLY_FIXED',
+      monthlySalary: 1e15,
+      effectiveFrom: '2026-12-01',
+    });
+    expect(salary.status).toBe(400);
+  });
+
+  it('B10: two taps on Add Employee save one person', async () => {
+    const make = () =>
+      server.call(admin, 'POST', '/employees', {
+        name: 'Twin Test',
+        phone: '+919177777777',
+        password: 'LongEnough12',
+        role: Role.EMPLOYEE,
+      });
+    const [a, b] = await Promise.all([make(), make()]);
+    expect([a.status, b.status].sort()).toEqual([201, 409]);
+    expect(await server.prisma.user.count({ where: { phone: '+919177777777' } })).toBe(1);
+  });
+
+  it('B11/B12: ping keys survive repeats and are not shared between people', async () => {
+    const mine = await openShift(employee);
+    const theirs = await openShift(supervisor);
+    const ping = (who: Person, attendanceId: string, key: string, at?: string) =>
+      server.call(
+        who,
+        'POST',
+        '/location/ping',
+        {
+          attendanceId,
+          lat: 19.2,
+          lng: 72.9,
+          accuracy: 5,
+          clientAt: at ?? new Date().toISOString(),
+        },
+        { 'x-idempotency-key': key },
+      );
+    // The same ping twice at the same moment: no server error.
+    const [a, b] = await Promise.all([
+      ping(employee, mine.id, 'k1'),
+      ping(employee, mine.id, 'k1'),
+    ]);
+    expect(a.status).toBeLessThan(300);
+    expect(b.status).toBeLessThan(300);
+    // Another person sending the same key gets their own answer, not the stored one.
+    const c = await ping(supervisor, theirs.id, 'k1');
+    expect(c.status).toBe(201);
+    expect(c.data.id).toBeDefined();
+    expect([a.data?.id, b.data?.id]).not.toContain(c.data.id);
+    // A phone clock set to the future is refused.
+    expect((await ping(employee, mine.id, 'k9', '2031-01-01T00:00:00.000Z')).status).toBe(400);
+  });
+
+  it('B13: wrong values are refused', async () => {
+    const shift = (body: object) =>
+      server.call(admin, 'POST', '/shifts', {
+        code: 'T1',
+        name: 'Test',
+        startTime: '09:00',
+        endTime: '18:00',
+        ...body,
+      });
+    expect((await shift({ startTime: '99:99' })).status).toBe(400);
+    expect((await shift({ endTime: 'late' })).status).toBe(400);
+    const made = await shift({});
+    expect(made.status).toBe(201);
+    expect(
+      (await server.call(admin, 'PATCH', `/shifts/${made.data.id}`, { startTime: 'late' }))
+        .status,
+    ).toBe(400);
+    expect(
+      (await server.call(admin, 'PATCH', `/shifts/${made.data.id}`, { startTime: '10:00' }))
+        .status,
+    ).toBe(200);
+
+    const person = (body: object) =>
+      server.call(admin, 'POST', '/employees', {
+        name: 'Someone New',
+        phone: '+919166666666',
+        password: 'LongEnough12',
+        role: Role.EMPLOYEE,
+        ...body,
+      });
+    expect((await person({ phone: 'abc' })).status).toBe(400);
+    expect((await person({ name: '   ' })).status).toBe(400);
+
+    expect(
+      (await server.call(hr, 'POST', '/payroll/generate', { month: 6, year: 2030 })).status,
+    ).toBe(400);
+  });
+
+  it('B14/B15: completed visits stay done; supervisors can finish their own', async () => {
+    const done = { status: 'COMPLETED', gpsUnavailable: true, gpsFailureReason: 'test' };
+    const v1 = await makeVisit(hr, employee);
+    expect(
+      (await server.call(hr, 'PATCH', `/field-visits/${v1.data.id}/assign`, {
+        employeeId: 'nobody',
+      })).status,
+    ).toBe(404);
+    expect(
+      (await server.call(employee, 'PATCH', `/field-visits/${v1.data.id}/status`, done)).status,
+    ).toBe(200);
+    expect(
+      (await server.call(hr, 'PATCH', `/field-visits/${v1.data.id}/assign`, {
+        employeeId: supervisor.id,
+      })).status,
+    ).toBe(400);
+
+    const v2 = await makeVisit(hr, supervisor);
+    expect(
+      (await server.call(supervisor, 'PATCH', `/field-visits/${v2.data.id}/status`, done))
+        .status,
+    ).toBe(200);
+    const v3 = await makeVisit(hr, employee);
+    expect(
+      (await server.call(supervisor, 'PATCH', `/field-visits/${v3.data.id}/status`, {
+        status: 'IN_PROGRESS',
+      })).status,
+    ).toBe(403);
+  });
+
+  it('B15: unknown ids are "not found"', async () => {
+    expect((await server.call(hr, 'GET', '/leaves/balances/nobody')).status).toBe(404);
+    expect(
+      (await server.call(hr, 'PATCH', '/holidays/company/nobody', { name: 'X' })).status,
+    ).toBe(404);
   });
 
   it('B8: Present Today has as many people as its list', async () => {

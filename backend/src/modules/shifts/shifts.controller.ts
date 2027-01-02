@@ -12,7 +12,7 @@ import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { Request } from 'express';
 import { Role } from '@prisma/client';
 import { ShiftsService } from './shifts.service';
-import { AssignShiftDto, CreateShiftDto } from './dto/shifts.dto';
+import { AssignShiftDto, CreateShiftDto, UpdateShiftDto } from './dto/shifts.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -62,15 +62,7 @@ export class ShiftsController {
   update(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
-    @Body()
-    body: {
-      name?: string;
-      startTime?: string;
-      endTime?: string;
-      graceMinutes?: number;
-      isNightShift?: boolean;
-      isActive?: boolean;
-    },
+    @Body() body: UpdateShiftDto,
     @Req() req: Request,
   ) {
     return this.shiftsService.update(user, id, body, req.ip);

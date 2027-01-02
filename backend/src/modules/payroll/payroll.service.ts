@@ -102,7 +102,10 @@ export class PayrollService {
     idempotencyKey?: string,
     ipAddress?: string,
   ) {
-    const repeated = await this.earlierDraft(idempotencyKey);
+    if (monthKey(dto.year, dto.month) > todayInIndia().slice(0, 7)) {
+      throw new BadRequestException('This month has not started yet');
+    }
+    const repeated = await this.earlierDraft(user, idempotencyKey);
     if (repeated) return repeated;
     await this.correctedBatch(this.prisma, user, dto);
 
@@ -261,7 +264,7 @@ export class PayrollService {
         if (idempotencyKey) {
           await tx.idempotencyKey.create({
             data: {
-              key: idempotencyKey,
+              key: `${user.userId}:${idempotencyKey}`,
               endpoint: GENERATE_ENDPOINT,
               statusCode: 201,
               // Only the id: salaries do not belong in a table for repeated requests.
@@ -286,7 +289,7 @@ export class PayrollService {
       }
       // The same request arrived twice at once; the other one has made the draft.
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        const other = await this.earlierDraft(idempotencyKey);
+        const other = await this.earlierDraft(user, idempotencyKey);
         if (other) return other;
       }
       throw err;
@@ -696,10 +699,11 @@ export class PayrollService {
     return finalized;
   }
 
-  private async earlierDraft(idempotencyKey?: string) {
+  private async earlierDraft(user: AuthUser, idempotencyKey?: string) {
     if (!idempotencyKey) return null;
     const existing = await this.prisma.idempotencyKey.findUnique({
-      where: { key: idempotencyKey },
+      // The key is tied to the person, so nobody can read another person's stored answer.
+      where: { key: `${user.userId}:${idempotencyKey}` },
     });
     if (existing?.endpoint !== GENERATE_ENDPOINT) return null;
     return this.getBatch((existing.response as { id: string }).id);

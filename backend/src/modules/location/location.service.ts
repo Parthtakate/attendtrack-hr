@@ -11,6 +11,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { R2Service } from '../../common/storage/r2.service';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { MAX_SHIFT_MS, OPEN_STATUSES } from '../../common/shift';
+import { parseDateOnly } from '../../common/date-only';
 import { LocationPingDto, TimelineQueryDto } from './dto/location.dto';
 
 export function haversineDistanceMetres(
@@ -41,13 +42,21 @@ export class LocationService {
   ) {}
 
   async ping(user: AuthUser, dto: LocationPingDto, idempotencyKey?: string) {
+    // The key is tied to the person, so nobody can read another person's stored answer.
+    const storedKey = idempotencyKey ? `${user.userId}:${idempotencyKey}` : undefined;
     if (dto.accuracy > 100) {
       throw new BadRequestException('GPS accuracy must be 100 metres or better');
     }
 
-    if (idempotencyKey) {
+    if (new Date(dto.clientAt).getTime() > Date.now() + 86_400_000) {
+      throw new BadRequestException(
+        'The phone clock is set to a future date. Fix the date and time on the phone',
+      );
+    }
+
+    if (storedKey) {
       const existing = await this.prisma.idempotencyKey.findUnique({
-        where: { key: idempotencyKey },
+        where: { key: storedKey },
       });
       if (existing) {
         return existing.response;
@@ -115,15 +124,8 @@ export class LocationService {
           reason: 'DUPLICATE_DISTANCE',
           distanceMetres: Math.round(dist),
         };
-        if (idempotencyKey) {
-          await this.prisma.idempotencyKey.create({
-            data: {
-              key: idempotencyKey,
-              endpoint: 'POST /api/v1/location/ping',
-              statusCode: 201,
-              response: skippedResponse,
-            },
-          });
+        if (storedKey) {
+          await this.remember(storedKey, skippedResponse);
         }
         return skippedResponse;
       }
@@ -150,18 +152,29 @@ export class LocationService {
       serverAt: created.serverAt,
     };
 
-    if (idempotencyKey) {
+    if (storedKey) {
+      await this.remember(storedKey, response);
+    }
+
+    return response;
+  }
+
+  /** The same ping can arrive twice at the same moment; the answer is stored once. */
+  private async remember(storedKey: string, response: Prisma.InputJsonValue): Promise<void> {
+    try {
       await this.prisma.idempotencyKey.create({
         data: {
-          key: idempotencyKey,
+          key: storedKey,
           endpoint: 'POST /api/v1/location/ping',
           statusCode: 201,
           response,
         },
       });
+    } catch (err) {
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) {
+        throw err;
+      }
     }
-
-    return response;
   }
 
   async getTimeline(user: AuthUser, query: TimelineQueryDto) {
@@ -182,7 +195,7 @@ export class LocationService {
       }
     }
 
-    const attendanceDate = new Date(`${query.date}T00:00:00.000Z`);
+    const attendanceDate = parseDateOnly(query.date);
     const attendance = await this.prisma.attendance.findUnique({
       where: {
         employeeId_date: {
