@@ -193,6 +193,7 @@ describe('LocationService', () => {
       checkOutLng: 72.8877,
       checkOutSelfie: 'selfies/emp-1/2026-12-19-checkout.webp',
       deletedAt: null,
+      lastLocationAt: new Date('2026-12-19T08:30:00.000Z'),
       locationPings: [
         {
           lat: 19.081,
@@ -215,9 +216,35 @@ describe('LocationService', () => {
       'CHECK_OUT',
     ]);
     expect(timeline.totalDistanceMetres).toBeGreaterThan(1000);
+    expect(timeline.lastLocationAt).toEqual(new Date('2026-12-19T08:30:00.000Z'));
+    expect(timeline.isCheckedIn).toBe(false);
     expect(timeline.checkInSelfieUrl).toBe('https://signed.example/selfie.webp');
     expect(timeline.checkOutSelfieUrl).toBe('https://signed.example/selfie.webp');
     expect(r2Service.getSignedUrl).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [AttendanceStatus.PRESENT, true],
+    [AttendanceStatus.ABSENT, false],
+  ])('should tell if the shift is still open: %s', async (status, isCheckedIn) => {
+    prisma.attendance.findUnique.mockResolvedValue({
+      id: 'att-1',
+      employeeId: 'emp-1',
+      status,
+      checkInAt: new Date('2026-12-19T04:00:00.000Z'),
+      checkInLat: 19.076,
+      checkInLng: 72.8777,
+      checkOutAt: null,
+      deletedAt: null,
+      lastLocationAt: null,
+      locationPings: [],
+    });
+
+    const timeline = await service.getTimeline(employee, {
+      employeeId: 'emp-1',
+      date: '2026-12-19',
+    });
+    expect(timeline.isCheckedIn).toBe(isCheckedIn);
   });
 
   it('should forbid employee from viewing another employee timeline', async () => {

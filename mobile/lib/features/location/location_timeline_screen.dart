@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import '../../core/network/api_error_mapper.dart';
 import '../../core/network/dio_client.dart';
+import '../../core/services/foreground_location_service.dart';
+import '../../shared/ist_time.dart';
 import 'location_timeline_repository.dart';
 
 class LocationTimelineScreen extends ConsumerStatefulWidget {
@@ -11,10 +13,19 @@ class LocationTimelineScreen extends ConsumerStatefulWidget {
     super.key,
     required this.currentUserId,
     required this.currentUserRole,
+    this.employeeId,
+    this.employeeLabel,
+    this.date,
   });
 
   final String currentUserId;
   final String currentUserRole;
+
+  /// Whose timeline is shown first, and of which day. By default the user's
+  /// own, of today.
+  final String? employeeId;
+  final String? employeeLabel;
+  final DateTime? date;
 
   @override
   ConsumerState<LocationTimelineScreen> createState() =>
@@ -24,8 +35,8 @@ class LocationTimelineScreen extends ConsumerStatefulWidget {
 class _LocationTimelineScreenState
     extends ConsumerState<LocationTimelineScreen> {
   late final TextEditingController _employeeIdController;
-  String _selectedEmployeeLabel = 'My Timeline';
-  DateTime _selectedDate = DateTime.now();
+  late String _selectedEmployeeLabel = widget.employeeLabel ?? 'My Timeline';
+  late DateTime _selectedDate = widget.date ?? DateTime.now();
   bool _isLoading = false;
   String? _error;
   LocationTimelineData? _timeline;
@@ -39,7 +50,9 @@ class _LocationTimelineScreenState
   @override
   void initState() {
     super.initState();
-    _employeeIdController = TextEditingController(text: widget.currentUserId);
+    _employeeIdController = TextEditingController(
+      text: widget.employeeId ?? widget.currentUserId,
+    );
     _loadTimeline();
   }
 
@@ -58,6 +71,7 @@ class _LocationTimelineScreenState
     setState(() {
       _isLoading = true;
       _error = null;
+      _timeline = null;
       _selectedPoint = null;
     });
 
@@ -196,6 +210,7 @@ class _LocationTimelineScreenState
   @override
   Widget build(BuildContext context) {
     final points = _timeline?.points ?? [];
+    final current = _timeline?.currentPoint;
     final distanceKm =
         ((_timeline?.totalDistanceMetres ?? 0) / 1000).toStringAsFixed(2);
 
@@ -232,6 +247,18 @@ class _LocationTimelineScreenState
               ],
             ),
             const SizedBox(height: 12),
+            if (current != null)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.my_location, color: Colors.orange),
+                  title: const Text('Current Location'),
+                  subtitle: Text(
+                    'Last updated: '
+                    '${formatIstTime((_timeline?.lastLocationAt ?? current.timestamp).toIso8601String())}'
+                    ' • Every ${ForegroundLocationService.intervalMinutes} minutes',
+                  ),
+                ),
+              ),
             if (_timeline != null)
               Card(
                 child: ListTile(
@@ -257,6 +284,7 @@ class _LocationTimelineScreenState
                             )
                           : _TimelineMapCanvas(
                               points: points,
+                              current: current,
                               markerColor: _markerColor,
                               onSelectPoint: (pt) =>
                                   setState(() => _selectedPoint = pt),
@@ -297,11 +325,13 @@ class _LocationTimelineScreenState
 class _TimelineMapCanvas extends StatefulWidget {
   const _TimelineMapCanvas({
     required this.points,
+    required this.current,
     required this.markerColor,
     required this.onSelectPoint,
   });
 
   final List<TimelinePoint> points;
+  final TimelinePoint? current;
   final Color Function(String) markerColor;
   final ValueChanged<TimelinePoint> onSelectPoint;
 
@@ -316,9 +346,10 @@ class _TimelineMapCanvasState extends State<_TimelineMapCanvas> {
   Widget build(BuildContext context) {
     final points = widget.points;
     final latLngs = points.map((p) => LatLng(p.lat, p.lng)).toList();
-    final mapOptions = latLngs.length == 1
+    // Opens close to where the person is now, else on the whole route.
+    final mapOptions = latLngs.length == 1 || widget.current != null
         ? MapOptions(
-            initialCenter: latLngs.first,
+            initialCenter: latLngs.last,
             initialZoom: 16,
           )
         : MapOptions(
@@ -366,12 +397,16 @@ class _TimelineMapCanvasState extends State<_TimelineMapCanvas> {
                         onTap: () => widget.onSelectPoint(pt),
                         child: Container(
                           decoration: BoxDecoration(
-                            color: widget.markerColor(pt.type),
+                            color: pt == widget.current
+                                ? Colors.orange
+                                : widget.markerColor(pt.type),
                             shape: BoxShape.circle,
                             border: Border.all(color: Colors.white, width: 2),
                           ),
-                          child: const Icon(
-                            Icons.location_on,
+                          child: Icon(
+                            pt == widget.current
+                                ? Icons.my_location
+                                : Icons.location_on,
                             color: Colors.white,
                             size: 16,
                           ),

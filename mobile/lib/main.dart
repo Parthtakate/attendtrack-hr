@@ -27,7 +27,9 @@ class AttendTrackApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1E40AF)),
         useMaterial3: true,
       ),
-      home: hasServer ? const LoginScreen() : const MissingServerScreen(),
+      home: hasServer
+          ? const LoginScreen(restoreSession: true)
+          : const MissingServerScreen(),
     );
   }
 }

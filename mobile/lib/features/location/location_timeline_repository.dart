@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/dio_client.dart';
+import '../../core/services/foreground_location_service.dart';
 
 final locationTimelineRepositoryProvider =
     Provider<LocationTimelineRepository>((ref) {
@@ -42,6 +43,8 @@ class LocationTimelineData {
     required this.date,
     required this.points,
     required this.totalDistanceMetres,
+    this.lastLocationAt,
+    this.isCheckedIn,
     this.checkInSelfieUrl,
     this.checkOutSelfieUrl,
   });
@@ -55,6 +58,8 @@ class LocationTimelineData {
       date: json['date'] as String,
       points: rawPoints,
       totalDistanceMetres: (json['totalDistanceMetres'] as num? ?? 0).toInt(),
+      lastLocationAt: DateTime.tryParse(json['lastLocationAt']?.toString() ?? ''),
+      isCheckedIn: json['isCheckedIn'] as bool?,
       checkInSelfieUrl: json['checkInSelfieUrl'] as String?,
       checkOutSelfieUrl: json['checkOutSelfieUrl'] as String?,
     );
@@ -64,8 +69,26 @@ class LocationTimelineData {
   final String date;
   final List<TimelinePoint> points;
   final int totalDistanceMetres;
+
+  /// When the phone last sent its location. Later than the last point when the
+  /// person has not moved, because such a location is not stored again.
+  final DateTime? lastLocationAt;
+
+  /// False once the shift is closed, also by HR. Null from an older server.
+  final bool? isCheckedIn;
   final String? checkInSelfieUrl;
   final String? checkOutSelfieUrl;
+
+  /// Where the person is now: the last point of a shift that is still open.
+  TimelinePoint? get currentPoint {
+    if (points.isEmpty ||
+        isCheckedIn == false ||
+        points.any((p) => p.type == 'CHECK_OUT') ||
+        ForegroundLocationService.isShiftOver(points.first.timestamp)) {
+      return null;
+    }
+    return points.last;
+  }
 }
 
 class LocationTimelineRepository {

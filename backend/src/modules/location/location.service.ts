@@ -220,6 +220,8 @@ export class LocationService {
         date: query.date,
         points: [],
         totalDistanceMetres: 0,
+        lastLocationAt: null,
+        isCheckedIn: false,
         checkInSelfieUrl: null,
         checkOutSelfieUrl: null,
       };
@@ -293,6 +295,9 @@ export class LocationService {
       date: query.date,
       points,
       totalDistanceMetres: Math.round(totalDistanceMetres),
+      // Also set by a location that was too close to the last one to be stored.
+      lastLocationAt: attendance.lastLocationAt,
+      isCheckedIn: !attendance.checkOutAt && OPEN_STATUSES.includes(attendance.status),
       checkInSelfieUrl,
       checkOutSelfieUrl,
     };

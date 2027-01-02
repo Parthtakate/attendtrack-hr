@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -12,10 +13,13 @@ import 'forgot_reset_password_screen.dart';
 import 'privacy_notice_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key, this.message});
+  const LoginScreen({super.key, this.message, this.restoreSession = false});
 
   /// Why the user is back here, such as a declined privacy notice.
   final String? message;
+
+  /// Skips the form when someone is still signed in. Only for the app start.
+  final bool restoreSession;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -27,7 +31,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _isLoading = false;
   String? _error;
 
+  late bool _isRestoring = widget.restoreSession;
+
   final _deviceIdentity = DeviceIdentityService();
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isRestoring) _restore();
+  }
 
   @override
   void dispose() {
@@ -46,6 +58,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  Future<void> _restore() async {
+    try {
+      final user = await ref.read(authRepositoryProvider).savedUser();
+      if (user == null) return;
+      final deviceId = await _deviceIdentity.getOrCreateDeviceId();
+      ref.read(deviceIdProvider.notifier).state = deviceId;
+      try {
+        await _enter(user, deviceId);
+      } on DioException catch (e) {
+        if (!mounted) return;
+        if (e.response?.statusCode == 401) {
+          _error = 'Your session has ended. Please sign in again.';
+          return;
+        }
+        // Offline or the server is down: that is no reason to ask for a
+        // password. The session is renewed once the server answers.
+        await RoleHomeScreen.open(context, ref, user: user, deviceId: deviceId);
+      }
+    } catch (_) {
+      // The form is shown, so the person can sign in.
+    } finally {
+      if (mounted) setState(() => _isRestoring = false);
+    }
+  }
+
   Future<void> _login() async {
     setState(() {
       _isLoading = true;
@@ -60,47 +97,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             password: _passwordCtrl.text,
             deviceId: deviceId,
           );
-
-      // Check force update
-      final version = await _installedVersion();
-      var updateRequired = false;
-      var versionData = <String, dynamic>{};
-      if (version != null) {
-        final dio = ref.read(dioClientProvider);
-        final versionRes = await dio.get<Map<String, dynamic>>(
-          '/config/app-version',
-          queryParameters: {'currentVersion': version},
-        );
-        versionData = versionRes.data?['data'] as Map<String, dynamic>? ?? {};
-        updateRequired = versionData['updateRequired'] as bool? ?? false;
-      }
-
-      if (!mounted) return;
-      if (updateRequired) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (_) => ForceUpdateScreen(
-              minVersion: versionData['minAndroidVersion'] as String? ?? '1.0.0',
-              message: versionData['forceUpdateMessage'] as String? ??
-                  'Please update AttendTrack HR.',
-              updateUrl: versionData['updateUrl'] as String? ?? '',
-            ),
-          ),
-        );
-        return;
-      }
-
-      // Everyone accepts the privacy notice once per version.
-      if (user.consentVersion != privacyNoticeVersion) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (_) => PrivacyNoticeScreen(user: user, deviceId: deviceId),
-          ),
-        );
-        return;
-      }
-
-      await RoleHomeScreen.open(context, ref, user: user, deviceId: deviceId);
+      await _enter(user, deviceId);
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = ApiErrorMapper.toFriendlyMessage(e));
@@ -109,8 +106,55 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  /// Opens the right screen for someone who is signed in.
+  Future<void> _enter(AuthUser signedIn, String deviceId) async {
+    // At app start there is no access token yet, so this request also renews
+    // the session. It must come first: a sleeping server needs up to a minute,
+    // and a refresh token is lost when its own request times out.
+    final version = await _installedVersion();
+    final versionRes = await ref.read(dioClientProvider).get<Map<String, dynamic>>(
+          '/config/app-version',
+          queryParameters: {if (version != null) 'currentVersion': version},
+          options: Options(receiveTimeout: const Duration(seconds: 60)),
+        );
+    final versionData = versionRes.data?['data'] as Map<String, dynamic>? ?? {};
+    final updateRequired =
+        version != null && (versionData['updateRequired'] as bool? ?? false);
+    final user = await ref.read(authRepositoryProvider).withCurrentRole(signedIn);
+
+    if (!mounted) return;
+    if (updateRequired) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => ForceUpdateScreen(
+            minVersion: versionData['minAndroidVersion'] as String? ?? '1.0.0',
+            message: versionData['forceUpdateMessage'] as String? ??
+                'Please update AttendTrack HR.',
+            updateUrl: versionData['updateUrl'] as String? ?? '',
+          ),
+        ),
+      );
+      return;
+    }
+
+    // Everyone accepts the privacy notice once per version.
+    if (user.consentVersion != privacyNoticeVersion) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => PrivacyNoticeScreen(user: user, deviceId: deviceId),
+        ),
+      );
+      return;
+    }
+
+    await RoleHomeScreen.open(context, ref, user: user, deviceId: deviceId);
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_isRestoring) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
     final message = widget.message;
     return Scaffold(
       appBar: AppBar(title: const Text('AttendTrack HR')),
